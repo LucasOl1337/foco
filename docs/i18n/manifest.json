@@ -1,0 +1,96 @@
+{
+  "version": "1.0.0",
+  "default_lang": "en",
+  "packs": {
+    "zh": {
+      "code": "zh",
+      "native_name": "中文",
+      "english_name": "Chinese",
+      "file": "zh.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "407ee9f7dd1ccf24b655686f5590661b97b54f6fa45cd645d4738502a5feed17"
+    },
+    "hi": {
+      "code": "hi",
+      "native_name": "हिन्दी",
+      "english_name": "Hindi",
+      "file": "hi.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "85717675939d35aea635de2148bbd3520ca3ef2fd1a53807a931991c48821eac"
+    },
+    "es": {
+      "code": "es",
+      "native_name": "Español",
+      "english_name": "Spanish",
+      "file": "es.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "b746fcad616dac6507127502692cd7e6e0979fbcf4be79d941b56758fc2e039c"
+    },
+    "fr": {
+      "code": "fr",
+      "native_name": "Français",
+      "english_name": "French",
+      "file": "fr.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "cc4e4cc6e6bf6aeb36f1b6e2219688be7eb44bc86e484b7bdd5c856ca7b68d94"
+    },
+    "ar": {
+      "code": "ar",
+      "native_name": "العربية",
+      "english_name": "Arabic",
+      "file": "ar.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "005715807ea23787d7735fbd76f0321d25f2405fad89e2566ebb082b4b2ca6f0"
+    },
+    "bn": {
+      "code": "bn",
+      "native_name": "বাংলা",
+      "english_name": "Bengali",
+      "file": "bn.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "772e52a74b4283c62524ed84838288dea3311bb03a15a80ebf654b955ccc772c"
+    },
+    "pt": {
+      "code": "pt",
+      "native_name": "Português",
+      "english_name": "Portuguese",
+      "file": "pt.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "d4b45c14271ad757cadb5125d76e27a44e6c47c7ccec0d0bb5dfc95afb2232b5"
+    },
+    "ru": {
+      "code": "ru",
+      "native_name": "Русский",
+      "english_name": "Russian",
+      "file": "ru.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "6365b69e5a24fd52162b0c4faf90d66ca2fa359616e715a5005edce52c25b6eb"
+    },
+    "ur": {
+      "code": "ur",
+      "native_name": "اردو",
+      "english_name": "Urdu",
+      "file": "ur.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "64621a5e128a5f8dbdb150a6958d9a4ddb2aa164dcb20bec0b71bcb0b750f8b7"
+    },
+    "id": {
+      "code": "id",
+      "native_name": "Bahasa Indonesia",
+      "english_name": "Indonesian",
+      "file": "id.json",
+      "keys": 110,
+      "version": "1.0.0",
+      "sha256": "11ab899c5d2287358fa0a52098865905a24a9c6d81df0886aa8852967d97be35"
+    }
+  }
+}

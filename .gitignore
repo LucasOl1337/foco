@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+*.pdb
+.DS_Store
+Thumbs.db
+.env
+.env.*
+tracks.json
+projetos.json
+dj.json
+dj-pesos.json
+preferencias.json
+historico.jsonl
+anexos.jsonl
+agora.json

@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Foco — Terminal focus sprints, adaptive 9-criterion Weight Engine, Taste Curator, and free AI DJ in Rust for Linux, macOS, and Windows. AGPL-3.0, zero tracking." />
+  <meta name="posthog-key" content="" />
+  <title>Foco — Terminal Focus Sprints, Weight Engine &amp; AI DJ</title>
+  <style>
+    :root {
+      --bg: #0f1114;
+      --panel: #161a20;
+      --panel-2: #1c222a;
+      --line: #28303b;
+      --fg: #ecf0f5;
+      --muted: #98a4b3;
+      --accent: #7ad9b4;
+      --accent-dim: rgba(122, 217, 180, 0.14);
+      --warn: #f2b880;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding: 18px 0;
+      position: sticky;
+      top: 0;
+      background: rgba(15, 17, 20, 0.92);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .brand { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; color: var(--accent); letter-spacing: 0.04em; }
+    .nav-links { display: flex; gap: 20px; font-size: 0.92rem; color: var(--muted); }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--fg); text-decoration: none; }
+
+    .hero { padding: 72px 0 56px; border-bottom: 1px solid var(--line); }
+    .badges { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    .badge {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .badge.accent { border-color: rgba(122, 217, 180, 0.45); color: var(--accent); background: var(--accent-dim); }
+    h1 { font-size: clamp(2.1rem, 4.5vw, 3.2rem); line-height: 1.15; letter-spacing: -0.025em; max-width: 780px; }
+    .lead { margin-top: 18px; font-size: 1.12rem; color: var(--muted); max-width: 680px; }
+    .cta-row { margin-top: 28px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 20px; border-radius: 8px; font-weight: 600; font-size: 0.95rem;
+      border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+      cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); text-decoration: none; }
+    .btn.primary { background: var(--accent); color: #0c1210; border-color: var(--accent); }
+    .btn.primary:hover { filter: brightness(1.06); }
+
+    section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+    h2 { font-size: 1.65rem; letter-spacing: -0.02em; margin-bottom: 10px; }
+    .section-sub { color: var(--muted); max-width: 720px; margin-bottom: 28px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 8px; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+    .card p { font-size: 0.93rem; color: var(--muted); }
+    .keycap {
+      font-family: var(--mono); font-size: 0.78rem; padding: 2px 7px;
+      border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); color: var(--accent);
+    }
+
+    /* Interactive Weight Engine */
+    .engine-box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 26px;
+    }
+    .mode-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+    .mode-pill {
+      font-family: var(--mono); font-size: 0.82rem; padding: 7px 13px;
+      border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .mode-pill:hover { border-color: var(--accent); color: var(--fg); }
+    .mode-pill.active { background: var(--accent); color: #0c1210; border-color: var(--accent); font-weight: 700; }
+    .bars { display: grid; gap: 11px; }
+    .bar-row { display: grid; grid-template-columns: 120px 1fr 48px; align-items: center; gap: 12px; font-family: var(--mono); font-size: 0.86rem; }
+    .bar-track { height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #9ef0d2); border-radius: 999px; transition: width 0.35s ease; }
+    .engine-meta {
+      margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      font-family: var(--mono); font-size: 0.82rem; color: var(--muted);
+    }
+
+    /* Install tabs */
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      font-family: var(--mono); font-size: 0.85rem; padding: 8px 16px;
+      border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+    pre {
+      background: #0a0c0f;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      color: #d7e2ec;
+    }
+    .install-note { margin-top: 12px; font-size: 0.88rem; color: var(--muted); }
+
+    /* i18n chips */
+    .lang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .lang-chip {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+      padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.9rem;
+    }
+    .lang-chip code { font-family: var(--mono); color: var(--accent); font-size: 0.82rem; }
+    .lang-chip span { color: var(--muted); font-size: 0.8rem; display: block; }
+
+    footer { padding: 36px 0 48px; color: var(--muted); font-size: 0.88rem; }
+    .vitrine {
+      display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+      padding: 16px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+      margin-bottom: 18px;
+    }
+    .vitrine-title { font-family: var(--mono); font-size: 0.8rem; color: var(--fg); text-transform: uppercase; letter-spacing: 0.06em; }
+    .vitrine a { font-family: var(--mono); font-size: 0.84rem; color: var(--accent); }
+    .foot-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand">♫ FOCO v1.0</div>
+      <nav class="nav-links">
+        <a href="#weight-engine">Weight Engine</a>
+        <a href="#curator-dj">Curator &amp; DJ</a>
+        <a href="#install">Install</a>
+        <a href="#i18n">Languages</a>
+        <a href="https://github.com/lucasol1337/foco">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="badges">
+        <span class="badge accent">AGPL-3.0 Open Source</span>
+        <span class="badge accent">Zero Tracking in Binary</span>
+        <span class="badge">Linux · macOS · Windows</span>
+        <span class="badge">Rust Single Binary</span>
+      </div>
+      <h1>Focus sprints and an adaptive music brain — right inside your terminal.</h1>
+      <p class="lead">
+        Foco pairs disk-backed focus sprints with a headless <code>mpv</code> + <code>yt-dlp</code> audio engine,
+        a transparent <strong>9-criterion / 100-point Weight Engine</strong>, a built-in <strong>Taste Curator</strong>,
+        and a free <strong>AI DJ</strong>. Zero bundled catalogs, zero telemetry, 100% local Personal Layer.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#install">Install Foco</a>
+        <a class="btn" href="#weight-engine">Explore Weight Engine</a>
+        <a class="btn" href="https://github.com/lucasol1337/foco">View Source</a>
+      </div>
+    </section>
+
+    <section id="weight-engine">
+      <h2>The 100-Point Weight Engine</h2>
+      <p class="section-sub">
+        Instead of opaque black-box recommendations, Foco distributes exactly <strong>100 points</strong> across
+        9 musical criteria and 6 listening modes. Every approval (<code>A A</code>) or rejection (<code>X X</code>)
+        in Trials recalibrates your weights with anti-overfitting bounds (<code>1..40</code> per criterion).
+      </p>
+      <div class="engine-box">
+        <div class="mode-pills" id="mode-pills"></div>
+        <div class="bars" id="weight-bars"></div>
+        <div class="engine-meta">
+          <span id="mode-desc"></span>
+          <span id="weight-sum">Total: 100 / 100 pts</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="curator-dj">
+      <h2>Taste Curator &amp; Free AI DJ</h2>
+      <p class="section-sub">
+        Foco ships with an empty library so your taste stays yours. Add tracks manually or let the built-in
+        agents help via the free Official AI Gateway (<code>ia.symbiose.si</code>) — no API key needed,
+        with deterministic local Weight Engine fallback whenever offline or daily quota is reached.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h3><span class="keycap">C</span> Taste Curator</h3>
+          <p>
+            Explains the Weight Engine, asks for 2–5 seed songs or artists, suggests candidates, resolves them
+            locally via <code>yt-dlp</code> into your <strong>Trials</strong> queue, and recalibrates your 9 weights
+            from real approvals and rejections.
+          </p>
+        </div>
+        <div class="card">
+          <h3><span class="keycap">J</span> Free AI DJ</h3>
+          <p>
+            Describe your energy in natural language — the DJ builds an ordered queue strictly from your active
+            library and controls playback (pause, resume, skip, seek, volume). Optional self-hosting via
+            <code>FOCO_DJ_URL</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3><span class="keycap">A</span> Manual Add &amp; Local Layer</h3>
+          <p>
+            Press <code>A</code> in the music selector or run <code>foco add &lt;url-or-file&gt;</code>. All tracks,
+            weights, sprint history, and offline audio live locally in your Personal Layer.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Cross-Platform Installation</h2>
+      <p class="section-sub">
+        Compiles cleanly on Linux, macOS, and Windows. Sprints and history work standalone; install
+        <code>mpv</code> and <code>yt-dlp</code> for streaming, offline downloads, and Taste Curator discovery.
+      </p>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="linux">Linux</button>
+        <button class="tab-btn" data-tab="macos">macOS</button>
+        <button class="tab-btn" data-tab="windows">Windows</button>
+      </div>
+      <pre id="install-code"></pre>
+      <p class="install-note" id="install-note"></p>
+    </section>
+
+    <section id="i18n">
+      <h2>10 On-Demand i18n Language Packs</h2>
+      <p class="section-sub">
+        English is built into the binary. Download any of the 10 most spoken languages on demand — verified with
+        SHA-256 against <code>manifest.json</code> before saving locally. DJ &amp; Taste Curator also reply in your active language.
+      </p>
+      <div class="lang-grid">
+        <div class="lang-chip"><div><strong>中文</strong><span>Chinese</span></div><code>zh</code></div>
+        <div class="lang-chip"><div><strong>हिन्दी</strong><span>Hindi</span></div><code>hi</code></div>
+        <div class="lang-chip"><div><strong>Español</strong><span>Spanish</span></div><code>es</code></div>
+        <div class="lang-chip"><div><strong>Français</strong><span>French</span></div><code>fr</code></div>
+        <div class="lang-chip"><div><strong>العربية</strong><span>Arabic</span></div><code>ar</code></div>
+        <div class="lang-chip"><div><strong>বাংলা</strong><span>Bengali</span></div><code>bn</code></div>
+        <div class="lang-chip"><div><strong>Português</strong><span>Portuguese</span></div><code>pt</code></div>
+        <div class="lang-chip"><div><strong>Русский</strong><span>Russian</span></div><code>ru</code></div>
+        <div class="lang-chip"><div><strong>اردو</strong><span>Urdu</span></div><code>ur</code></div>
+        <div class="lang-chip"><div><strong>Bahasa Indonesia</strong><span>Indonesian</span></div><code>id</code></div>
+      </div>
+      <pre>foco lang list
+foco lang install pt
+foco lang set pt</pre>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div class="vitrine" aria-label="More free projects">
+      <span class="vitrine-title">More free projects</span>
+      <a class="vitrine-link" data-target="ramdog" href="https://lucasol1337.github.io/RamDog/?ref=foco">RamDog</a>
+      <a class="vitrine-link" data-target="sussurro" href="https://lucasol1337.github.io/sussurro/?ref=foco">Sussurro</a>
+      <a class="vitrine-link" data-target="ponte" href="https://lucasol1337.github.io/ponte/?ref=foco">Ponte</a>
+      <a class="vitrine-link" data-target="lucas-ol" href="https://lucas-ol.com/?ref=foco">lucas-ol.com</a>
+      <a class="vitrine-link" data-target="benchmark" href="https://benchmark.symbiose.si/?ref=foco">benchmark.symbiose.si</a>
+      <a class="vitrine-link" data-target="arrow" href="https://arrow.symbiose.si/?ref=foco">arrow.symbiose.si</a>
+    </div>
+    <div class="foot-meta">
+      <span>Copyright &copy; 2026 Lucas Oliveira &middot; GNU AGPL-3.0-only</span>
+      <span>Zero tracking in binary &middot; <a href="i18n/manifest.json">i18n manifest.json</a></span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const CRITERIA = [
+        ["emocao", "Emotion"],
+        ["voz", "Vocals"],
+        ["estrutura", "Structure"],
+        ["dinamica", "Dynamics"],
+        ["identidade", "Identity"],
+        ["batida", "Beat"],
+        ["timbre", "Timbre"],
+        ["estilo", "Style"],
+        ["genero", "Genre"],
+      ];
+      const MODES = {
+        neutral: {
+          label: "Neutral Baseline",
+          desc: "Starting weights for new users before Taste Curator or Trials calibration.",
+          w: { emocao: 16, voz: 14, estrutura: 12, dinamica: 12, identidade: 11, batida: 11, timbre: 10, estilo: 8, genero: 6 }
+        },
+        imersao_espacial: {
+          label: "Spatial Immersion",
+          desc: "Deep reading, meditation, and long atmospheric focus with minimal vocals.",
+          w: { emocao: 28, voz: 2, estrutura: 15, dinamica: 16, identidade: 9, batida: 5, timbre: 22, estilo: 2, genero: 1 }
+        },
+        foco_eletronico: {
+          label: "Electronic Focus",
+          desc: "Steady pulse, crisp texture, and sustained flow for deep coding sessions.",
+          w: { emocao: 24, voz: 4, estrutura: 16, dinamica: 14, identidade: 8, batida: 14, timbre: 16, estilo: 3, genero: 1 }
+        },
+        rock_groove: {
+          label: "Groove Rock",
+          desc: "Riff-driven momentum, expressive dynamics, and grounded vocal presence.",
+          w: { emocao: 26, voz: 18, estrutura: 17, dinamica: 18, identidade: 6, batida: 6, timbre: 6, estilo: 2, genero: 1 }
+        },
+        cinematico: {
+          label: "Cinematic",
+          desc: "Orchestral arcs, high dynamic contrast, and evocative soundtrack builds.",
+          w: { emocao: 30, voz: 8, estrutura: 18, dinamica: 20, identidade: 8, batida: 4, timbre: 10, estilo: 1, genero: 1 }
+        },
+        arrancada_hinos: {
+          label: "Anthem Drive",
+          desc: "High-energy vocal anthems for shipping deadlines and sprint kickoffs.",
+          w: { emocao: 28, voz: 20, estrutura: 16, dinamica: 18, identidade: 6, batida: 6, timbre: 4, estilo: 1, genero: 1 }
+        },
+        pop_vocal: {
+          label: "Vocal & Dark Pop",
+          desc: "Hook-forward melodies, intimate vocal delivery, and late-night moods.",
+          w: { emocao: 28, voz: 27, estrutura: 16, dinamica: 9, identidade: 8, batida: 5, timbre: 5, estilo: 1, genero: 1 }
+        }
+      };
+
+      const pillsEl = document.getElementById("mode-pills");
+      const barsEl = document.getElementById("weight-bars");
+      const descEl = document.getElementById("mode-desc");
+      const sumEl = document.getElementById("weight-sum");
+
+      function renderMode(id) {
+        const mode = MODES[id];
+        pillsEl.querySelectorAll(".mode-pill").forEach((el) => {
+          el.classList.toggle("active", el.dataset.mode === id);
+        });
+        let total = 0;
+        barsEl.innerHTML = "";
+        for (const [key, label] of CRITERIA) {
+          const val = mode.w[key];
+          total += val;
+          const row = document.createElement("div");
+          row.className = "bar-row";
+          row.innerHTML =
+            `<span>${label}</span>` +
+            `<div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, val * 2.5)}%"></div></div>` +
+            `<span style="text-align:right;color:var(--accent)">${val} pt</span>`;
+          barsEl.appendChild(row);
+        }
+        descEl.textContent = mode.desc;
+        sumEl.textContent = `Total: ${total} / 100 pts`;
+      }
+
+      for (const [id, m] of Object.entries(MODES)) {
+        const btn = document.createElement("button");
+        btn.className = "mode-pill";
+        btn.dataset.mode = id;
+        btn.textContent = m.label;
+        btn.addEventListener("click", () => renderMode(id));
+        pillsEl.appendChild(btn);
+      }
+      renderMode("arrancada_hinos");
+
+      const INSTALL = {
+        linux: {
+          code: "git clone https://github.com/lucasol1337/foco.git\ncd foco\ncargo build --release\n./target/release/foco install",
+          note: "Personal Layer stored in ~/.local/state/foco & ~/.config/foco (respects XDG_* and FOCO_STATE_DIR)."
+        },
+        macos: {
+          code: "brew install mpv yt-dlp\ngit clone https://github.com/lucasol1337/foco.git\ncd foco\ncargo install --path .",
+          note: "Personal Layer stored in ~/Library/Application Support/foco and ~/Library/Caches/foco."
+        },
+        windows: {
+          code: "winget install mpv.net yt-dlp.yt-dlp\ngit clone https://github.com/lucasol1337/foco.git\ncd foco\ncargo install --path .",
+          note: "Personal Layer stored in %APPDATA%\\foco & %LOCALAPPDATA%\\foco. Uses Windows Named Pipes for mpv IPC."
+        }
+      };
+
+      const codeEl = document.getElementById("install-code");
+      const noteEl = document.getElementById("install-note");
+      function renderInstall(os) {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === os));
+        codeEl.textContent = INSTALL[os].code;
+        noteEl.textContent = INSTALL[os].note;
+      }
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.addEventListener("click", () => renderInstall(b.dataset.tab));
+      });
+      renderInstall("linux");
+
+      // Privacy-first PostHog hook (zero hardcoded key in git; PII-free; person_profiles: "never")
+      const metaKey = (document.querySelector('meta[name="posthog-key"]')?.getAttribute("content") || "").trim();
+      const phKey = (window.__POSTHOG_KEY__ || metaKey || "").trim();
+      const params = new URLSearchParams(window.location.search);
+      const refSource = (params.get("ref") || "").replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 32);
+
+      function sendEvent(name, props) {
+        try {
+          if (window.posthog && typeof window.posthog.capture === "function") {
+            window.posthog.capture(name, Object.assign({ app: "foco" }, props));
+          }
+        } catch (_) {}
+      }
+
+      if (phKey) {
+        window.__FOCO_POSTHOG_CONFIG__ = {
+          api_host: "https://eu.i.posthog.com",
+          person_profiles: "never",
+          mask_all_text: true,
+          mask_all_element_attributes: true,
+          disable_session_recording: true,
+          autocapture: false
+        };
+      }
+
+      window.addEventListener("load", () => {
+        if (refSource) {
+          sendEvent("ref_visit", { ref_source: refSource });
+        }
+        document.querySelectorAll(".vitrine-link").forEach((link) => {
+          link.addEventListener("click", () => {
+            sendEvent("vitrine_click", {
+              target: link.dataset.target || "unknown",
+              ref_source: refSource || "direct"
+            });
+          });
+        });
+      });
+    })();
+  </script>
+  <script defer src="https://benchmark.symbiose.si/_ph/ph.js" data-app="foco"></script>
+</body>
+</html>
