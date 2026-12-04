@@ -300,7 +300,7 @@ pub struct FileLock {
     #[cfg(windows)]
     path: PathBuf,
     #[cfg(windows)]
-    _file: File,
+    _file: Option<File>,
 }
 
 impl FileLock {
@@ -327,8 +327,47 @@ impl FileLock {
 #[cfg(windows)]
 impl Drop for FileLock {
     fn drop(&mut self) {
+        // Close the open file handle before removing the lock file on Windows.
+        self._file.take();
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+#[cfg(windows)]
+fn processo_vivo(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    if pid == std::process::id() {
+        return true;
+    }
+    let filtro = format!("PID eq {pid}");
+    let Ok(out) = Command::new("tasklist")
+        .args(["/FI", &filtro, "/NH", "/FO", "CSV"])
+        .stdin(Stdio::null())
+        .output()
+    else {
+        return true;
+    };
+    if !out.status.success() {
+        return true;
+    }
+    let texto = String::from_utf8_lossy(&out.stdout);
+    texto.contains(&format!(",\"{pid}\","))
+}
+
+#[cfg(windows)]
+fn limpar_lock_orfao(path: &Path) -> bool {
+    let Ok(conteudo) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(pid) = conteudo.trim().parse::<u32>() else {
+        return false;
+    };
+    if !processo_vivo(pid) {
+        return std::fs::remove_file(path).is_ok();
+    }
+    false
 }
 
 #[cfg(unix)]
@@ -359,20 +398,23 @@ pub fn lock_blocking(path: &Path) -> io::Result<FileLock> {
     }
     #[cfg(windows)]
     {
+        use std::io::Write;
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             match OpenOptions::new().write(true).create_new(true).open(path) {
                 Ok(mut f) => {
-                    use std::io::Write;
                     let _ = write!(f, "{}", std::process::id());
+                    let _ = f.flush();
                     return Ok(FileLock {
                         path: path.to_path_buf(),
-                        _file: f,
+                        _file: Some(f),
                     });
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                    if limpar_lock_orfao(path) {
+                        continue;
+                    }
                     if Instant::now() >= deadline {
-                        // Stale lock recovery after timeout
                         let _ = std::fs::remove_file(path);
                         continue;
                     }
@@ -395,16 +437,26 @@ pub fn try_lock(path: &Path) -> Option<FileLock> {
     }
     #[cfg(windows)]
     {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .ok()?;
         use std::io::Write;
+        let mut f = match OpenOptions::new().write(true).create_new(true).open(path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if !limpar_lock_orfao(path) {
+                    return None;
+                }
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .ok()?
+            }
+            Err(_) => return None,
+        };
         let _ = write!(f, "{}", std::process::id());
+        let _ = f.flush();
         Some(FileLock {
             path: path.to_path_buf(),
-            _file: f,
+            _file: Some(f),
         })
     }
 }
@@ -420,7 +472,10 @@ pub fn is_locked(path: &Path) -> bool {
     }
     #[cfg(windows)]
     {
-        path.exists()
+        if !path.exists() {
+            return false;
+        }
+        !limpar_lock_orfao(path)
     }
 }
 
@@ -726,6 +781,17 @@ pub struct MpvIpc {
     pipe_path: String,
     #[cfg(windows)]
     pipe: Option<File>,
+    #[cfg(windows)]
+    rx: Option<std::sync::mpsc::Receiver<io::Result<Vec<u8>>>>,
+    #[cfg(windows)]
+    pending: Vec<u8>,
+}
+
+#[cfg(windows)]
+impl Drop for MpvIpc {
+    fn drop(&mut self) {
+        self.disconnect();
+    }
 }
 
 /// Preparation handle used before spawning `mpv`.
@@ -761,10 +827,66 @@ impl MpvIpc {
                 ipc: MpvIpc {
                     pipe_path,
                     pipe: None,
+                    rx: None,
+                    pending: Vec::new(),
                 },
                 inherit_fds: Vec::new(),
             })
         }
+    }
+
+    #[cfg(windows)]
+    fn disconnect(&mut self) {
+        self.pipe.take();
+        self.rx.take();
+        self.pending.clear();
+    }
+
+    #[cfg(windows)]
+    fn ensure_connected(&mut self) -> bool {
+        if self.pipe.is_some() && self.rx.is_some() {
+            return true;
+        }
+        let Ok(file) = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.pipe_path)
+        else {
+            return false;
+        };
+        let Ok(mut reader) = file.try_clone() else {
+            return false;
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<io::Result<Vec<u8>>>();
+        let spawned = std::thread::Builder::new()
+            .name("foco-mpv-ipc-rx".into())
+            .spawn(move || {
+                use std::io::Read;
+                let mut tmp = [0u8; 8192];
+                loop {
+                    match reader.read(&mut tmp) {
+                        Ok(0) => {
+                            let _ = tx.send(Ok(Vec::new()));
+                            break;
+                        }
+                        Ok(n) => {
+                            if tx.send(Ok(tmp[..n].to_vec())).is_err() {
+                                break;
+                            }
+                        }
+                        Err(err) => {
+                            let _ = tx.send(Err(err));
+                            break;
+                        }
+                    }
+                }
+            });
+        if spawned.is_err() {
+            return false;
+        }
+        self.pipe = Some(file);
+        self.rx = Some(rx);
+        true
     }
 
     #[cfg(unix)]
@@ -811,45 +933,66 @@ impl MpvIpc {
         }
         #[cfg(windows)]
         {
-            if self.pipe.is_none() {
-                match OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(&self.pipe_path)
-                {
-                    Ok(file) => self.pipe = Some(file),
-                    Err(_) => return Err(io::Error::from(io::ErrorKind::WouldBlock)),
-                }
+            if !self.ensure_connected() {
+                return Err(io::Error::from(io::ErrorKind::WouldBlock));
             }
             match self.pipe.as_mut() {
-                Some(pipe) => pipe.write(data),
+                Some(pipe) => match pipe.write_all(data) {
+                    Ok(()) => Ok(data.len()),
+                    Err(err) => {
+                        self.disconnect();
+                        Err(err)
+                    }
+                },
                 None => Err(io::Error::from(io::ErrorKind::WouldBlock)),
             }
         }
     }
 
     pub fn try_read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        use std::io::Read;
         #[cfg(unix)]
         {
+            use std::io::Read;
             self.stream.read(buf)
         }
         #[cfg(windows)]
         {
-            if self.pipe.is_none() {
-                match OpenOptions::new()
-                    .read(true)
-                    .write(true)
-                    .open(&self.pipe_path)
-                {
-                    Ok(file) => self.pipe = Some(file),
-                    Err(_) => return Err(io::Error::from(io::ErrorKind::WouldBlock)),
+            use std::sync::mpsc::TryRecvError;
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            if !self.ensure_connected() {
+                return Err(io::Error::from(io::ErrorKind::WouldBlock));
+            }
+            if !self.pending.is_empty() {
+                let take = self.pending.len().min(buf.len());
+                buf[..take].copy_from_slice(&self.pending[..take]);
+                self.pending.drain(..take);
+                return Ok(take);
+            }
+            match self.rx.as_ref().map(|rx| rx.try_recv()) {
+                Some(Ok(Ok(chunk))) if chunk.is_empty() => {
+                    self.disconnect();
+                    Ok(0)
+                }
+                Some(Ok(Ok(chunk))) => {
+                    let take = chunk.len().min(buf.len());
+                    buf[..take].copy_from_slice(&chunk[..take]);
+                    if take < chunk.len() {
+                        self.pending.extend_from_slice(&chunk[take..]);
+                    }
+                    Ok(take)
+                }
+                Some(Ok(Err(err))) => {
+                    self.disconnect();
+                    Err(err)
+                }
+                Some(Err(TryRecvError::Empty)) => Err(io::Error::from(io::ErrorKind::WouldBlock)),
+                Some(Err(TryRecvError::Disconnected)) | None => {
+                    self.disconnect();
+                    Ok(0)
                 }
             }
-            // Note: on Windows std::fs::File pipe reads are blocking unless overlapped;
-            // we return WouldBlock if pipe isn't ready so TUI never hangs.
-            let _ = buf;
-            Err(io::Error::from(io::ErrorKind::WouldBlock))
         }
     }
 }

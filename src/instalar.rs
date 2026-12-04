@@ -63,9 +63,13 @@ fn aspas(caminho: &Path) -> String {
 pub struct Instalacao<'a> {
     pub prefixo: &'a Path,
     pub binario: &'a Path,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub extras: bool,
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub config: &'a Path,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub resumo: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub systemctl: Option<PathBuf>,
 }
 

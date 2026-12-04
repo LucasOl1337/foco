@@ -58,12 +58,27 @@ pub struct Projetos {
 
 impl Projetos {
     pub fn padrao() -> Self {
-        Self::novo(base::pasta_de_config(), vec![base::home().join("Projects")])
+        Self::com_base(
+            crate::dados::catalogo("projetos.json"),
+            base::pasta_de_config(),
+            vec![base::home().join("Projects")],
+        )
     }
 
+    #[cfg(test)]
     pub fn novo(config: PathBuf, raizes: Vec<PathBuf>) -> Self {
+        Self::com_base(Value::Array(Vec::new()), config, raizes)
+    }
+
+    /// Merges a base `projetos.json` catalog (e.g. from `state_dir`/`share_dir`)
+    /// with optional per-user overrides in `<config>/projetos.json`.
+    pub fn com_base(base_catalogo: Value, config: PathBuf, raizes: Vec<PathBuf>) -> Self {
         let mut entradas: Vec<(String, Mapa)> = Vec::new();
-        for entrada in lista(base::ler_json(&config.join("projetos.json"))) {
+        let fontes = [
+            lista(Some(base_catalogo)),
+            lista(base::ler_json(&config.join("projetos.json"))),
+        ];
+        for entrada in fontes.into_iter().flatten() {
             let chave = base::texto(&entrada, "nome").to_lowercase();
             match entradas.iter_mut().find(|(c, _)| *c == chave) {
                 Some((_, atual)) => {
@@ -188,5 +203,32 @@ mod testes {
         assert_eq!(p.pastas("experiment"), [raiz.join("Experiment")]);
         assert_eq!(p.termos("Experiment"), ["experiment"]);
         assert!(p.pastas("Missing").is_empty());
+    }
+
+    #[test]
+    fn carrega_projetos_json_a_partir_de_share_dir_com_override_em_config() {
+        let state = pasta_de_teste("projetos-state");
+        let share = pasta_de_teste("projetos-share");
+        let config = pasta_de_teste("projetos-cfg");
+        let raiz = pasta_de_teste("projetos-root");
+        std::fs::write(
+            share.join("projetos.json"),
+            r#"[{"nome": "Orion", "apelidos": ["ori"], "pastas": []},
+                {"nome": "Vega", "apelidos": ["vg"], "pastas": []}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            config.join("projetos.json"),
+            r#"[{"nome": "Vega", "apelidos": ["vega-override"], "pastas": []}]"#,
+        )
+        .unwrap();
+        let base_catalogo = crate::dados::catalogo_nas_pastas(&[
+            state.join("projetos.json"),
+            share.join("projetos.json"),
+            config.join("projetos.json"),
+        ]);
+        let p = Projetos::com_base(base_catalogo, config, vec![raiz]);
+        assert_eq!(p.termos("Orion"), ["ori", "orion"]);
+        assert_eq!(p.termos("Vega"), ["vega", "vega-override"]);
     }
 }

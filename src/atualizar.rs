@@ -47,12 +47,19 @@ pub fn assinatura(pasta: &Path) -> Option<Assinatura> {
 
 pub struct Observador {
     pub pasta: PathBuf,
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub intervalo: f64,
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub assenta: f64,
+    #[cfg_attr(not(unix), allow(dead_code))]
     base: Option<Assinatura>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     visto: Option<Assinatura>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     mudou_em: Option<f64>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     rejeitada: Option<Assinatura>,
+    #[cfg_attr(not(unix), allow(dead_code))]
     proxima: f64,
 }
 
@@ -75,7 +82,7 @@ impl Observador {
     pub fn pronta(&mut self) -> bool {
         #[cfg(not(unix))]
         {
-            return false;
+            false
         }
         #[cfg(unix)]
         {

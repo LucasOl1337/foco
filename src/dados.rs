@@ -40,16 +40,21 @@ fn caminhos_do_catalogo(raiz: &Path, nome: &str) -> Vec<PathBuf> {
     caminhos
 }
 
-/// Reads a JSON array catalog from the specified state root (or defaults to `[]`).
-pub fn catalogo_em(raiz: &Path, nome: &str) -> Value {
-    for caminho in caminhos_do_catalogo(raiz, nome) {
-        if let Some(valor) = base::ler_json(&caminho) {
+/// Reads the first valid JSON array catalog from the given candidate paths (or `[]`).
+pub fn catalogo_nas_pastas(caminhos: &[PathBuf]) -> Value {
+    for caminho in caminhos {
+        if let Some(valor) = base::ler_json(caminho) {
             if valor.is_array() {
                 return valor;
             }
         }
     }
     Value::Array(Vec::new())
+}
+
+/// Reads a JSON array catalog from the specified state root (or defaults to `[]`).
+pub fn catalogo_em(raiz: &Path, nome: &str) -> Value {
+    catalogo_nas_pastas(&caminhos_do_catalogo(raiz, nome))
 }
 
 /// Reads a JSON array catalog from the active Personal Layer (or defaults to `[]`).
