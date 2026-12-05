@@ -16,7 +16,7 @@ use crate::base;
 use crate::sessoes::Loja;
 
 pub const DEFAULT_I18N_URL: &str = "https://ia.symbiose.si/i18n/foco/v1";
-pub const FALLBACK_I18N_URL: &str = "https://lucasol1337.github.io/foco/i18n";
+pub const FALLBACK_I18N_URL: &str = "https://foco.symbiose.si/i18n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LanguageInfo {

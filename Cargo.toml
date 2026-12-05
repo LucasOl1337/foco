@@ -6,7 +6,7 @@ license = "AGPL-3.0-only"
 authors = ["Lucas Oliveira <lucas@lucas-ol.com>"]
 description = "Foco: terminal focus sprints with an adaptive 9-criterion Weight Engine, Taste Curator, and AI DJ"
 repository = "https://github.com/lucasol1337/foco"
-homepage = "https://lucasol1337.github.io/foco/"
+homepage = "https://foco.symbiose.si/"
 publish = false
 
 [[bin]]

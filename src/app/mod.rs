@@ -38,17 +38,17 @@ pub const VITRINE_PROJETOS: [(&str, &str, &str); 5] = [
     (
         "RamDog",
         "RAM & process watchdog for your desktop",
-        "https://lucasol1337.github.io/RamDog/?ref=foco",
+        "https://ramdog.symbiose.si/?ref=foco",
     ),
     (
         "Sussurro",
         "Fast voice dictation right at your cursor",
-        "https://lucasol1337.github.io/sussurro/?ref=foco",
+        "https://sussurro.symbiose.si/?ref=foco",
     ),
     (
         "Ponte",
         "Lightweight terminal bridge & remote companion",
-        "https://lucasol1337.github.io/ponte/?ref=foco",
+        "https://ponte.symbiose.si/?ref=foco",
     ),
     (
         "lucas-ol.com",
@@ -58,7 +58,7 @@ pub const VITRINE_PROJETOS: [(&str, &str, &str); 5] = [
     (
         "Foco",
         "Official page, docs & i18n language packs",
-        "https://lucasol1337.github.io/foco/?ref=foco",
+        "https://foco.symbiose.si/?ref=foco",
     ),
 ];
 

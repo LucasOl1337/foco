@@ -539,14 +539,14 @@ mod testes {
             1,
             2,
             "RamDog",
-            "https://lucasol1337.github.io/RamDog/?ref=foco",
+            "https://ramdog.symbiose.si/?ref=foco",
             tinta(ACCENT),
             Some(20),
         );
         assert!(q.linha(1).contains("RamDog"));
         assert_eq!(
             q.links(),
-            vec!["https://lucasol1337.github.io/RamDog/?ref=foco"]
+            vec!["https://ramdog.symbiose.si/?ref=foco"]
         );
     }
 }

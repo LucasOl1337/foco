@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="foco-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#19342c" />
+      <stop offset="1" stop-color="#101a24" />
+    </linearGradient>
+    <linearGradient id="foco-ring" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#62d6ab" />
+      <stop offset="1" stop-color="#7ca3ff" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#foco-bg)" />
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" stroke="#62d6ab" stroke-opacity="0.28" stroke-width="1.5" />
+  <circle cx="32" cy="32" r="19" stroke="url(#foco-ring)" stroke-width="3.2" stroke-dasharray="84 20" stroke-linecap="round" />
+  <rect x="21" y="29" width="4" height="10" rx="2" fill="#7ca3ff" />
+  <rect x="27.5" y="22" width="4" height="20" rx="2" fill="#62d6ab" />
+  <rect x="34" y="25" width="4" height="16" rx="2" fill="#95e8c8" />
+  <rect x="40.5" y="28" width="4" height="10" rx="2" fill="#7ca3ff" />
+</svg>
