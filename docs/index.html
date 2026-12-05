@@ -4,6 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Foco — Terminal focus sprints, adaptive 9-criterion Weight Engine, Taste Curator, and free AI DJ in Rust for Linux, macOS, and Windows. AGPL-3.0, zero tracking." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lucasol1337.github.io/foco/" />
+  <meta property="og:title" content="Foco — Terminal Music Player, Sprint Timer &amp; 9-Weight AI DJ" />
+  <meta property="og:description" content="Open-source Rust terminal music player and sprint timer with a 100-point Weight Engine, Taste Curator, free AI DJ, 10 languages, and zero tracking. Linux, macOS, Windows." />
+  <meta property="og:image" content="https://lucasol1337.github.io/foco/og-foco.jpg" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="720" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Foco — Terminal Music Player, Sprint Timer &amp; 9-Weight AI DJ" />
+  <meta name="twitter:description" content="Open-source Rust terminal music player and sprint timer with a 100-point Weight Engine, Taste Curator, and free AI DJ. Linux, macOS, Windows." />
+  <meta name="twitter:image" content="https://lucasol1337.github.io/foco/og-foco.jpg" />
   <meta name="posthog-key" content="" />
   <title>Foco — Terminal Focus Sprints, Weight Engine &amp; AI DJ</title>
   <style>
@@ -70,6 +81,47 @@
     .btn:hover { border-color: var(--accent); text-decoration: none; }
     .btn.primary { background: var(--accent); color: #0c1210; border-color: var(--accent); }
     .btn.primary:hover { filter: brightness(1.06); }
+    .demo-video-wrap {
+      margin-top: 32px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: #080a0d;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+    .demo-video-wrap video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #080a0d; }
+    .demo-caption {
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .dl-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--fg);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dl-btn:hover { border-color: var(--accent); background: var(--panel-2); text-decoration: none; }
+    .dl-btn strong { font-size: 0.92rem; color: var(--accent); }
+    .dl-btn span { font-family: var(--mono); font-size: 0.76rem; color: var(--muted); }
 
     section { padding: 56px 0; border-bottom: 1px solid var(--line); }
     h2 { font-size: 1.65rem; letter-spacing: -0.02em; margin-bottom: 10px; }
@@ -183,9 +235,21 @@
         and a free <strong>AI DJ</strong>. Zero bundled catalogs, zero telemetry, 100% local Personal Layer.
       </p>
       <div class="cta-row">
-        <a class="btn primary" href="#install">Install Foco</a>
+        <a class="btn primary" href="#install">Download v1.0.0</a>
         <a class="btn" href="#weight-engine">Explore Weight Engine</a>
-        <a class="btn" href="https://github.com/lucasol1337/foco">View Source</a>
+        <a class="btn" href="https://lucas-ol.com/?secao=projetos&amp;projeto=foco&amp;ref=foco" data-vitrine-target="lucas-ol">Weight Engine Case Study</a>
+        <a class="btn" href="https://github.com/lucasol1337/foco">GitHub</a>
+      </div>
+      <div class="demo-video-wrap">
+        <video controls preload="metadata" playsinline poster="og-foco.jpg">
+          <source src="https://lucas-ol.com/media/showcases/foco/full-v1.mp4" type="video/mp4" />
+          <track kind="captions" src="https://lucas-ol.com/media/showcases/foco/en-v1.vtt" srclang="en" label="English" default />
+          <track kind="captions" src="https://lucas-ol.com/media/showcases/foco/pt-BR-v1.vtt" srclang="pt-BR" label="Português (BR)" />
+        </video>
+        <div class="demo-caption">
+          <span>46s live TUI demo: 9-criterion Weight Engine, Taste Curator, Trials &amp; AI DJ</span>
+          <a href="https://github.com/LucasOl1337/foco/releases/tag/v1.0.0">All v1.0.0 binaries &amp; SHA-256 &rarr;</a>
+        </div>
       </div>
     </section>
 
@@ -241,11 +305,29 @@
     </section>
 
     <section id="install">
-      <h2>Cross-Platform Installation</h2>
+      <h2>Download &amp; Cross-Platform Installation</h2>
       <p class="section-sub">
-        Compiles cleanly on Linux, macOS, and Windows. Sprints and history work standalone; install
+        Grab a prebuilt v1.0.0 binary for Linux, macOS, or Windows, or build from source. Sprints and history work standalone; install
         <code>mpv</code> and <code>yt-dlp</code> for streaming, offline downloads, and Taste Curator discovery.
       </p>
+      <div class="dl-grid">
+        <a class="dl-btn" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-linux-x86_64.tar.gz">
+          <strong>Linux (x86_64)</strong>
+          <span>foco-v1.0.0-linux-x86_64.tar.gz</span>
+        </a>
+        <a class="dl-btn" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-aarch64.tar.gz">
+          <strong>macOS (Apple Silicon)</strong>
+          <span>foco-v1.0.0-macos-aarch64.tar.gz</span>
+        </a>
+        <a class="dl-btn" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-x86_64.tar.gz">
+          <strong>macOS (Intel x86_64)</strong>
+          <span>foco-v1.0.0-macos-x86_64.tar.gz</span>
+        </a>
+        <a class="dl-btn" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-windows-x86_64.zip">
+          <strong>Windows (x86_64)</strong>
+          <span>foco-v1.0.0-windows-x86_64.zip</span>
+        </a>
+      </div>
       <div class="tabs">
         <button class="tab-btn active" data-tab="linux">Linux</button>
         <button class="tab-btn" data-tab="macos">macOS</button>
