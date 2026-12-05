@@ -62,11 +62,26 @@ pub const VITRINE_PROJETOS: [(&str, &str, &str); 5] = [
     ),
 ];
 
+pub const DEFAULT_SUPPORT_URL: &str = "https://ia.symbiose.si/support?ref=foco";
+
 pub fn support_url() -> Option<String> {
-    std::env::var("FOCO_SUPPORT_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+    match std::env::var("FOCO_SUPPORT_URL") {
+        Ok(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty()
+                || trimmed.eq_ignore_ascii_case("off")
+                || trimmed.eq_ignore_ascii_case("none")
+                || trimmed == "0"
+            {
+                None
+            } else if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+                Some(trimmed.to_string())
+            } else {
+                None
+            }
+        }
+        Err(_) => Some(DEFAULT_SUPPORT_URL.to_string()),
+    }
 }
 
 pub type Estilos = Vec<(Option<String>, Vec<usize>)>;
@@ -1708,12 +1723,12 @@ mod tests {
     #[test]
     fn vitrine_cruzada_modal_v_renderiza_sem_overflow_em_4_tamanhos() {
         let mut app = test_app("app-vitrine");
-        // Verify discreet footer on setup screen (no broken Buy me a coffee link)
+        // Verify discreet footer on setup screen with official support link
         app.desenhar(24, 80);
         let tela_inicial = app.quadro.tudo();
         assert!(tela_inicial.contains("More free projects"));
         assert!(tela_inicial.contains("About [V]"));
-        assert!(!tela_inicial.contains("Buy me a coffee"));
+        assert!(tela_inicial.contains("Support"));
 
         // Press Esc (move focus off input) then V to open About & Projects modal
         app.tecla(Tecla::Esc);
@@ -1736,7 +1751,11 @@ mod tests {
                 links.iter().all(|u| u.contains("?ref=foco")),
                 "every link must carry ?ref=foco: {links:?}"
             );
-            assert!(links.len() >= 5, "expected 5 showcase links at {w}x{h}");
+            assert!(links.len() >= 6, "expected 5 showcase + support link at {w}x{h}");
+            assert!(
+                links.iter().any(|u| u == DEFAULT_SUPPORT_URL),
+                "missing support link at {w}x{h}: {links:?}"
+            );
             // Verify no line overflows width
             for y in 0..h {
                 assert!(app.quadro.linha(y).chars().count() <= w as usize);
