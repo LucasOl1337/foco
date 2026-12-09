@@ -18,683 +18,68 @@
   <meta name="twitter:image" content="https://foco.symbiose.si/og-foco.jpg" />
   <title>Foco — Terminal Music Player, Sprint Timer &amp; 9-Weight AI DJ</title>
   <link rel="icon" href="logo.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #14161a;
-      --deep: #0e1013;
-      --surface: #1b1f25;
-      --surface-2: #222730;
-      --line: #2b323d;
-      --line-strong: #3c4654;
-      --text: #f3f6fa;
-      --muted: #98a4b5;
-      --mint: #62d6ab;
-      --mint-soft: rgba(98, 214, 171, 0.14);
-      --blue: #7ca3ff;
-      --display: "Space Grotesk", system-ui, sans-serif;
-      --body: "Inter", system-ui, -apple-system, sans-serif;
-      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --max: 1200px;
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 16px/1.62 var(--body);
-      -webkit-font-smoothing: antialiased;
-    }
-    a { color: inherit; text-decoration: none; }
-    button { font: inherit; }
-    img, video { max-width: 100%; display: block; }
-    h1, h2, h3, h4, p, figure { margin: 0; }
-    h1, h2, h3 {
-      font-family: var(--display);
-      font-weight: 600;
-      line-height: 1.07;
-      letter-spacing: -0.04em;
-    }
-    .wrap { width: min(var(--max), calc(100% - 64px)); margin-inline: auto; }
-    .eyebrow {
-      font: 600 11px/1.4 var(--mono);
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: var(--mint);
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
-
-    /* Header */
-    .site-header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      background: rgba(20, 22, 26, 0.88);
-      backdrop-filter: blur(16px);
-    }
-    .nav {
-      min-height: 70px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 11px;
-      font: 700 20px/1 var(--display);
-      letter-spacing: -0.04em;
-    }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; }
-    .brand small {
-      font: 500 11px/1 var(--mono);
-      color: var(--mint);
-      background: var(--mint-soft);
-      border: 1px solid rgba(98, 214, 171, 0.3);
-      padding: 3px 7px;
-      border-radius: 999px;
-      letter-spacing: 0.04em;
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-      font-size: 13.5px;
-      color: #b7c2d0;
-    }
-    .nav-links a:hover { color: var(--text); }
-    .lang-toggle {
-      display: inline-flex;
-      border: 1px solid var(--line);
-      border-radius: 7px;
-      overflow: hidden;
-      background: var(--deep);
-    }
-    .lang-toggle button {
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      padding: 5px 9px;
-      font: 600 11px/1 var(--mono);
-      cursor: pointer;
-    }
-    .lang-toggle button.active { background: var(--mint); color: #0b1612; }
-    .nav-dl {
-      border: 1px solid var(--line-strong);
-      border-radius: 7px;
-      padding: 7px 14px;
-      color: var(--text);
-      font-weight: 600;
-      font-size: 13px;
-      transition: border-color 0.15s, color 0.15s;
-    }
-    .nav-dl:hover { border-color: var(--mint); color: var(--mint); }
-
-    /* Hero + Video Stage */
-    .hero { padding: 26px 0 0; }
-    .hero-top {
-      display: grid;
-      grid-template-columns: 1.18fr 0.88fr;
-      gap: 38px;
-      align-items: end;
-      padding-bottom: 24px;
-    }
-    .hero h1 {
-      margin-top: 14px;
-      font-size: clamp(38px, 5.1vw, 68px);
-      letter-spacing: -0.055em;
-    }
-    .hero h1 span { color: var(--mint); }
-    .hero-copy p {
-      font-size: 16.5px;
-      line-height: 1.65;
-      color: #bdc7d6;
-      max-width: 480px;
-    }
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 20px;
-    }
-    .btn {
-      min-height: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 10px 20px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      border: 1px solid var(--line-strong);
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      transition: transform 0.15s, border-color 0.15s, background 0.15s;
-    }
-    .btn:hover { transform: translateY(-1px); border-color: var(--mint); }
-    .btn.primary { background: var(--mint); color: #091611; border-color: var(--mint); }
-    .btn.primary:hover { filter: brightness(1.06); }
-    .hero-meta {
-      margin-top: 12px;
-      font: 500 11.5px/1.5 var(--mono);
-      color: var(--muted);
-    }
-
-    .video-shell {
-      position: relative;
-      border: 1px solid var(--line-strong);
-      border-radius: 14px;
-      padding: 8px;
-      background: var(--surface);
-      box-shadow: 0 0 110px rgba(98, 214, 171, 0.11), 0 24px 64px rgba(0, 0, 0, 0.45);
-    }
-    .video-shell::before {
-      content: "";
-      position: absolute;
-      left: 10%;
-      right: 10%;
-      top: -1px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--mint), var(--blue), transparent);
-    }
-    .video-shell video {
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      border-radius: 8px;
-      background: #080a0d;
-    }
-    .video-caption {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 12px 4px 2px;
-      font: 500 11.5px/1.5 var(--mono);
-      color: var(--muted);
-      flex-wrap: wrap;
-    }
-    .recorded { display: inline-flex; align-items: center; gap: 8px; }
-    .recorded::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); }
-    .video-caption a { color: var(--mint); }
-    .video-caption a:hover { text-decoration: underline; }
-
-    /* Pillars */
-    .pillars {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      margin-top: 56px;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
-    }
-    .pillar { padding: 30px 30px 34px 0; }
-    .pillar + .pillar { padding-left: 30px; border-left: 1px solid var(--line); }
-    .pillar-num { display: block; font: 500 12px/1 var(--mono); color: var(--mint); margin-bottom: 16px; }
-    .pillar h3 { font-size: 22px; margin-bottom: 10px; }
-    .pillar p { font-size: 14.5px; color: var(--muted); }
-
-    /* Sections */
-    .section { padding: 84px 0; }
-    .section-dark { background: var(--deep); border-block: 1px solid rgba(255, 255, 255, 0.05); }
-    .section-head {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 44px;
-      align-items: end;
-      margin-bottom: 38px;
-    }
-    .section-head h2 { margin-top: 14px; font-size: clamp(30px, 3.8vw, 48px); }
-    .section-head p { font-size: 15.5px; color: var(--muted); max-width: 460px; }
-
-    /* Interactive Weight Engine */
-    .engine-box {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 26px;
-    }
-    .mode-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
-    .mode-pill {
-      font: 500 12.5px/1 var(--mono);
-      padding: 9px 13px;
-      border-radius: 8px;
-      border: 1px solid var(--line);
-      background: var(--deep);
-      color: var(--muted);
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .mode-pill:hover { border-color: var(--mint); color: var(--text); }
-    .mode-pill.active { background: var(--mint); border-color: var(--mint); color: #091611; font-weight: 700; }
-    .bars { display: grid; gap: 11px; }
-    .bar-row {
-      display: grid;
-      grid-template-columns: 126px 1fr 54px;
-      align-items: center;
-      gap: 14px;
-      font: 500 13px/1.2 var(--mono);
-    }
-    .bar-track {
-      height: 10px;
-      background: var(--deep);
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--mint), var(--blue));
-      transition: width 0.35s ease;
-    }
-    .engine-meta {
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid var(--line);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      font: 500 12.5px/1.5 var(--mono);
-      color: var(--muted);
-    }
-    .engine-meta strong { color: var(--mint); }
-    .case-callout {
-      margin-top: 20px;
-      padding: 20px 24px;
-      border-radius: 12px;
-      border: 1px solid rgba(98, 214, 171, 0.28);
-      background: linear-gradient(110deg, rgba(25, 52, 44, 0.55), rgba(16, 26, 36, 0.65));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-    .case-callout p { font-size: 14.5px; color: #d1dce8; max-width: 680px; }
-
-    /* Steps */
-    .steps {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 32px;
-    }
-    .steps li { border-top: 1px solid var(--line-strong); padding-top: 20px; }
-    .step-key {
-      display: inline-block;
-      font: 600 11.5px/1 var(--mono);
-      color: var(--mint);
-      background: var(--mint-soft);
-      border: 1px solid rgba(98, 214, 171, 0.3);
-      padding: 4px 8px;
-      border-radius: 5px;
-      margin-bottom: 14px;
-    }
-    .steps h3 { font-size: 21px; margin-bottom: 10px; }
-    .steps p { font-size: 14px; color: var(--muted); }
-
-    /* Numbers band */
-    .numbers {
-      background: linear-gradient(110deg, #16372d, #132238);
-      border-block: 1px solid rgba(98, 214, 171, 0.25);
-      padding: 46px 0;
-    }
-    .numbers-grid {
-      display: grid;
-      grid-template-columns: 1.05fr 1fr 1fr 1fr;
-      gap: 32px;
-      align-items: center;
-    }
-    .numbers h2 { font-size: 30px; }
-    .metric { border-left: 1px solid rgba(255, 255, 255, 0.14); padding-left: 24px; }
-    .metric strong {
-      display: block;
-      font: 700 clamp(30px, 3.6vw, 48px)/1.05 var(--display);
-      color: var(--mint);
-      letter-spacing: -0.04em;
-    }
-    .metric span { display: block; margin-top: 6px; font-size: 13.5px; font-weight: 600; }
-    .metric p { margin-top: 4px; font-size: 12px; color: #b8cadb; }
-
-    /* Compare table */
-    .compare-wrap { overflow-x: auto; border-block: 1px solid var(--line-strong); }
-    .compare {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 680px;
-      font-size: 13.5px;
-    }
-    .compare th, .compare td {
-      text-align: left;
-      padding: 18px 18px;
-      border-bottom: 1px solid var(--line);
-      vertical-align: top;
-    }
-    .compare thead th { font: 600 15px/1.2 var(--display); }
-    .compare tbody th { color: #c4cfdd; font-weight: 500; width: 24%; }
-    .compare td { color: var(--muted); width: 25.3%; }
-    .compare .ours { background: rgba(98, 214, 171, 0.08); color: var(--text); }
-    .compare thead .ours { color: var(--mint); }
-    .compare tr:last-child th, .compare tr:last-child td { border-bottom: 0; }
-
-    /* Install + Downloads */
-    .dl-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-      margin-bottom: 24px;
-    }
-    .dl-card {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      padding: 16px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--line-strong);
-      background: var(--surface);
-      transition: border-color 0.15s, transform 0.15s;
-    }
-    .dl-card:hover { border-color: var(--mint); transform: translateY(-2px); }
-    .dl-card strong { font: 600 15px/1.2 var(--display); color: var(--mint); }
-    .dl-card span { font: 400 11.5px/1.4 var(--mono); color: var(--muted); word-break: break-all; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .tab-btn {
-      font: 500 12.5px/1 var(--mono);
-      padding: 8px 14px;
-      border-radius: 7px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .tab-btn.active { border-color: var(--mint); color: var(--mint); background: var(--mint-soft); }
-    .cmd-box {
-      position: relative;
-      border: 1px solid var(--line-strong);
-      border-radius: 10px;
-      background: #0a0c0f;
-      padding: 16px 68px 16px 18px;
-    }
-    .cmd-box pre {
-      margin: 0;
-      overflow-x: auto;
-      font: 400 13px/1.7 var(--mono);
-      color: #d6e4f0;
-    }
-    .copy-btn {
-      position: absolute;
-      right: 12px;
-      top: 12px;
-      padding: 6px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--line-strong);
-      background: var(--surface);
-      color: var(--text);
-      font: 500 11.5px/1 var(--mono);
-      cursor: pointer;
-    }
-    .copy-btn:hover { border-color: var(--mint); color: var(--mint); }
-    .install-note { margin-top: 10px; font-size: 13px; color: var(--muted); }
-
-    /* i18n */
-    .lang-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-    .lang-chip {
-      padding: 11px 14px;
-      border-radius: 9px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 13.5px;
-    }
-    .lang-chip span { display: block; font-size: 11.5px; color: var(--muted); }
-    .lang-chip code { font: 600 12px/1 var(--mono); color: var(--mint); }
-
-    /* FAQ */
-    .faq-grid { display: grid; grid-template-columns: 0.72fr 1fr; gap: 56px; }
-    .faq details { border-top: 1px solid var(--line-strong); }
-    .faq details:last-child { border-bottom: 1px solid var(--line-strong); }
-    .faq summary {
-      cursor: pointer;
-      list-style: none;
-      padding: 18px 28px 18px 0;
-      font-weight: 500;
-      font-size: 15px;
-      position: relative;
-    }
-    .faq summary::-webkit-details-marker { display: none; }
-    .faq summary::after {
-      content: "+";
-      position: absolute;
-      right: 2px;
-      top: 15px;
-      font: 400 22px/1 var(--display);
-      color: var(--mint);
-    }
-    .faq details[open] summary::after { content: "−"; }
-    .faq details p { padding: 0 20px 18px 0; font-size: 14px; color: var(--muted); }
-
-    /* Vitrine & Footer */
-    .vitrine-bar { border-top: 1px solid var(--line); background: var(--deep); padding: 26px 0; }
-    .vitrine-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
-    .vitrine-label { font: 600 11px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-    .vitrine-links { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
-    .vitrine-links a {
-      display: inline-flex;
-      align-items: center;
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      font-size: 12.5px;
-      color: #cbd5e1;
-      transition: border-color 0.15s, color 0.15s;
-    }
-    .vitrine-links a:hover { border-color: var(--mint); color: var(--mint); }
-    .vitrine-links a.support-pill { border-color: rgba(98, 214, 171, 0.45); color: var(--mint); background: var(--mint-soft); }
-    .site-footer {
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
-      background: var(--deep);
-      padding: 20px 0 28px;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-    .footer-inner a { color: var(--mint); }
-
-    @media (max-width: 960px) {
-      .wrap { width: calc(100% - 36px); }
-      .hero-top, .section-head, .faq-grid { grid-template-columns: 1fr; gap: 22px; }
-      .pillars, .steps, .numbers-grid { grid-template-columns: 1fr; }
-      .pillar + .pillar { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
-      .metric { border-left: 0; padding-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.14); padding-top: 16px; }
-      .dl-grid { grid-template-columns: repeat(2, 1fr); }
-      .nav-hide { display: none; }
-    }
-    @media (max-width: 560px) {
-      .dl-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+  <link rel="preload" href="fonts/newsreader-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/newsreader-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="pidev.css" />
+  <link rel="stylesheet" href="site.css" />
+  <script src="pidev.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <nav class="nav wrap" aria-label="Main navigation">
-      <a class="brand" href="#">
-        <img src="logo.svg" alt="" width="32" height="32" />
-        Foco <small>v1.0</small>
-      </a>
-      <div class="nav-links">
-        <a class="nav-hide" href="#weight-engine" data-i18n="nav.weights">Weight Engine</a>
-        <a class="nav-hide" href="#how" data-i18n="nav.how">Curator &amp; DJ</a>
-        <a class="nav-hide" href="#compare" data-i18n="nav.compare">Compare</a>
-        <a class="nav-hide" href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        <div class="lang-toggle" role="group" aria-label="Language">
-          <button type="button" data-set-lang="en">EN</button>
-          <button type="button" data-set-lang="pt">PT</button>
-        </div>
-        <a class="nav-dl" href="#install" data-i18n="nav.download">Download ↓</a>
-      </div>
-    </nav>
-  </header>
+<a class="skip" href="#main">Skip to content</a>
+<div class="strip" data-i18n-html="strip.text">Foco v1.0.0 is out. <a href="#install">Download it</a>, free AI DJ included.</div>
+<nav class="nav" aria-label="Main navigation">
+<a class="nav-brand" href="#top"><img src="logo.svg" alt="" width="28" height="28">Foco <span class="label" style="margin:0;display:inline">v1.0</span></a>
+<div class="nav-links" id="nav-links"><a href="#weight-engine" data-i18n="nav.weights">Weight Engine</a><a href="#how" data-i18n="nav.how">Curator &amp; DJ</a><a href="#compare" data-i18n="nav.compare">Compare</a><a href="#install" data-i18n="nav.install">Install</a><a href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+<div class="nav-end"><div class="seg" role="group" aria-label="Language"><button type="button" data-set-lang="en">EN</button><button type="button" data-set-lang="pt">PT</button></div><button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" data-i18n="menu">Menu</button></div>
+</nav>
+<main id="main"><div class="shell" id="top">
+<header class="hero">
+<p class="label" data-intro="0" data-i18n="hero.eyebrow">Open-source · Rust · AGPL-3.0</p>
+<h1 data-i18n-html="hero.title"><span class="ln">Your music taste,</span> <span class="ln"><em>inside the terminal.</em></span></h1>
+<p class="lede" data-intro="2" data-i18n="hero.lead">Focus sprints and local music in Rust with a 9-criterion Weight Engine, Taste Curator, and free AI DJ. Zero tracking.</p>
+<div class="actions" data-intro="3"><a class="btn is-primary" href="#install" data-i18n="hero.ctaDownload">Download v1.0.0 ↓</a><a class="btn" href="#weight-engine" data-i18n="hero.ctaWeights">Explore Weight Engine</a><a class="btn" href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+<p class="meta" data-intro="4" data-i18n="hero.meta">Linux · macOS (Apple Silicon &amp; Intel) · Windows · Free AI included · 10 languages</p>
+<figure class="frame hero-stage fade" style="margin-bottom:0"><div class="frame-bar"><i></i><span>FOCO · WEIGHT ENGINE</span></div><div class="frame-body"><img src="og-foco.jpg" width="1280" height="720" alt="Foco Weight Engine screen: nine criteria with their weights in points"></div><figcaption class="frame-cap" data-i18n="fig.hero">Fig. 01 | The Weight Engine screen. Interface shown in Portuguese.</figcaption></figure>
+</header>
 
-  <main>
-    <section class="hero wrap">
-      <div class="hero-top">
-        <div>
-          <p class="eyebrow" data-i18n="hero.eyebrow">Open-source · Rust · AGPL-3.0</p>
-          <h1 data-i18n-html="hero.title">Your music taste,<br /><span>inside the terminal.</span></h1>
-        </div>
-        <div class="hero-copy">
-          <p data-i18n="hero.lead">
-            Focus sprints and local music in Rust with a 9-criterion Weight Engine, Taste Curator, and free AI DJ. Zero tracking.
-          </p>
-          <div class="hero-actions">
-            <a class="btn primary" href="#install" data-i18n="hero.ctaDownload">Download v1.0.0 ↓</a>
-            <a class="btn" href="#weight-engine" data-i18n="hero.ctaWeights">Explore Weight Engine</a>
-            <a class="btn" href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          </div>
-          <p class="hero-meta" data-i18n="hero.meta">Linux · macOS (Apple Silicon &amp; Intel) · Windows · Free AI included · 10 languages</p>
-        </div>
-      </div>
+<ul class="cards fade" style="margin-top:6.5rem">
+<li class="card"><span class="num">01</span><h3 data-i18n="p1.t">Transparent 100-point brain</h3><p data-i18n="p1.p">Instead of opaque genre buckets, 100 points are split across 9 criteria and 6 listening modes you can inspect and recalibrate.</p></li>
+<li class="card"><span class="num">02</span><h3 data-i18n="p2.t">Free AI DJ &amp; Curator built in</h3><p data-i18n="p2.p">Works out of the box via our locked gateway with daily caps — zero API keys needed, plus instant local fallback when offline.</p></li>
+<li class="card"><span class="num">03</span><h3 data-i18n="p3.t">100% local Personal Layer</h3><p data-i18n="p3.p">Zero music bundled, zero telemetry in the binary. Your tracks, weights, approvals, and sprint history never leave your machine.</p></li>
+</ul>
 
-      <div class="video-shell hero-stage">
-        <video controls preload="none" playsinline poster="og-foco.jpg">
-          <source src="https://lucas-ol.com/media/showcases/foco/full-v1.mp4" type="video/mp4" />
-          <track kind="captions" src="https://lucas-ol.com/media/showcases/foco/en-v1.vtt" srclang="en" label="English" default />
-          <track kind="captions" src="https://lucas-ol.com/media/showcases/foco/pt-BR-v1.vtt" srclang="pt-BR" label="Português (BR)" />
-        </video>
-        <div class="video-caption">
-          <span class="recorded" data-i18n="video.caption">46s real TUI demo — 9-criterion Weight Engine, Taste Curator, Trials queue &amp; AI DJ</span>
-          <a href="https://github.com/LucasOl1337/foco/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" data-i18n="video.link">All v1.0.0 binaries &amp; SHA-256 ↗</a>
-        </div>
-      </div>
+<section class="block" id="how"><div class="block-head"><div><p class="label" data-i18n="how.eyebrow">Two agents, one terminal</p><h2 data-i18n="how.title">Discovery and session control stay separate.</h2></div><p data-i18n="how.sub">Foco ships with an empty library so your taste stays yours. Add tracks by hand or build your library together with the Taste Curator.</p></div>
+<div class="story" style="margin-top:0">
+<aside class="stage"><div class="frame"><div class="frame-bar"><i></i><span>FOCO · TUI</span></div><div class="frame-body"><video controls preload="none" playsinline poster="og-foco.jpg"><source src="https://lucas-ol.com/media/showcases/foco/full-v1.mp4" type="video/mp4"><track kind="captions" src="https://lucas-ol.com/media/showcases/foco/en-v1.vtt" srclang="en" label="English" default><track kind="captions" src="https://lucas-ol.com/media/showcases/foco/pt-BR-v1.vtt" srclang="pt-BR" label="Português (BR)"></video></div><div class="frame-cap"><span data-i18n="video.caption">46s real TUI demo — 9-criterion Weight Engine, Taste Curator, Trials queue &amp; AI DJ</span><a href="https://github.com/LucasOl1337/foco/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer" data-i18n="video.link">All v1.0.0 binaries &amp; SHA-256 ↗</a></div></div></aside>
+<div class="chapters">
+<section class="chapter" data-stage="[C] CURATOR">
+<figure class="chapter-fig frame"><div class="frame-bar"><i></i><span>FOCO · TUI</span></div><div class="frame-body" style="display:block;aspect-ratio:16/9;padding:0;max-height:none"><video controls preload="none" playsinline poster="og-foco.jpg" style="width:100%;height:100%;object-fit:contain;background:#000"><source src="https://lucas-ol.com/media/showcases/foco/full-v1.mp4" type="video/mp4"><track kind="captions" src="https://lucas-ol.com/media/showcases/foco/en-v1.vtt" srclang="en" label="English" default><track kind="captions" src="https://lucas-ol.com/media/showcases/foco/pt-BR-v1.vtt" srclang="pt-BR" label="Português (BR)"></video></div><figcaption class="frame-cap"><span data-i18n="video.caption">46s real TUI demo — 9-criterion Weight Engine, Taste Curator, Trials queue &amp; AI DJ</span></figcaption></figure><span class="step-key">[C] CURATOR</span>
+<h2 data-i18n="s1.t">Taste Curator &amp; Onboarding</h2>
+<p data-i18n="s1.p">Explains the Weight Engine, asks for 2–5 seed songs or artists, and resolves fresh candidates locally through yt-dlp into your Trials queue.</p>
+</section>
+<section class="chapter" data-stage="[A A] / [X X] TRIALS">
+<span class="step-key">[A A] / [X X] TRIALS</span>
+<h2 data-i18n="s2.t">Calibrate from real choices</h2>
+<p data-i18n="s2.p">Preview suggested tracks in Trials. Double-A approves to your library, double-X rejects permanently, and your 9 weights adapt with anti-overfitting bounds.</p>
+</section>
+<section class="chapter" data-stage="[J] AI DJ">
+<span class="step-key">[J] AI DJ</span>
+<h2 data-i18n="s3.t">Session DJ &amp; Focus Sprints</h2>
+<p data-i18n="s3.p">Tell the DJ how your day is going. It sequences queues strictly from your library, controls playback, and keeps sprint timers persisted on disk.</p>
+</section>
+</div>
+</div></section>
 
-      <div class="pillars">
-        <div class="pillar">
-          <span class="pillar-num">01</span>
-          <h3 data-i18n="p1.t">Transparent 100-point brain</h3>
-          <p data-i18n="p1.p">Instead of opaque genre buckets, 100 points are split across 9 criteria and 6 listening modes you can inspect and recalibrate.</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar-num">02</span>
-          <h3 data-i18n="p2.t">Free AI DJ &amp; Curator built in</h3>
-          <p data-i18n="p2.p">Works out of the box via our locked gateway with daily caps — zero API keys needed, plus instant local fallback when offline.</p>
-        </div>
-        <div class="pillar">
-          <span class="pillar-num">03</span>
-          <h3 data-i18n="p3.t">100% local Personal Layer</h3>
-          <p data-i18n="p3.p">Zero music bundled, zero telemetry in the binary. Your tracks, weights, approvals, and sprint history never leave your machine.</p>
-        </div>
-      </div>
-    </section>
+<section class="block fade" id="weight-engine"><div class="block-head"><div><p class="label" data-i18n="we.eyebrow">Interactive model</p><h2 data-i18n="we.title">9 criteria, 100 points, 6 listening modes.</h2></div><p data-i18n="we.sub">Switch modes below to see how Foco redistributes 100 points across emotion, vocals, structure, dynamics, identity, beat, timbre, style, and genre.</p></div>
+<div class="engine-box"><div class="mode-pills" id="mode-pills"></div><div class="bars" id="weight-bars"></div><div class="engine-meta"><span id="mode-desc"></span><strong id="weight-sum">Total: 100 / 100 pts</strong></div></div>
+<div class="case-callout"><p data-i18n="we.case">Want the full technical deep dive comparing this architecture against generic streaming AI DJs?</p><a class="btn" href="https://lucas-ol.com/?secao=projetos&amp;projeto=foco&amp;ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="lucas-ol" data-i18n="we.caseBtn">Read Weight Engine case study ↗</a></div></section>
 
-    <section id="how" class="section section-dark">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow" data-i18n="how.eyebrow">Two agents, one terminal</p>
-            <h2 data-i18n="how.title">Discovery and session control stay separate.</h2>
-          </div>
-          <p data-i18n="how.sub">Foco ships with an empty library so your taste stays yours. Add tracks by hand or build your library together with the Taste Curator.</p>
-        </div>
-        <ol class="steps">
-          <li>
-            <span class="step-key">[C] CURATOR</span>
-            <h3 data-i18n="s1.t">Taste Curator &amp; Onboarding</h3>
-            <p data-i18n="s1.p">Explains the Weight Engine, asks for 2–5 seed songs or artists, and resolves fresh candidates locally through yt-dlp into your Trials queue.</p>
-          </li>
-          <li>
-            <span class="step-key">[A A] / [X X] TRIALS</span>
-            <h3 data-i18n="s2.t">Calibrate from real choices</h3>
-            <p data-i18n="s2.p">Preview suggested tracks in Trials. Double-A approves to your library, double-X rejects permanently, and your 9 weights adapt with anti-overfitting bounds.</p>
-          </li>
-          <li>
-            <span class="step-key">[J] AI DJ</span>
-            <h3 data-i18n="s3.t">Session DJ &amp; Focus Sprints</h3>
-            <p data-i18n="s3.p">Tell the DJ how your day is going. It sequences queues strictly from your library, controls playback, and keeps sprint timers persisted on disk.</p>
-          </li>
-        </ol>
-      </div>
-    </section>
+<section class="block fade"><div class="block-head"><div><p class="label" data-i18n="num.eyebrow">Built for clarity</p><h2 data-i18n="num.title">Numbers with context.</h2></div><p></p></div>
+<div class="nums"><div><b>100 pts</b><span data-i18n="num.m1t">9 criteria × 6 modes</span><p data-i18n="num.m1p">Explicit, bounded weights (1..40 per criterion) that prevent acoustic cloning.</p></div><div><b>0</b><span data-i18n="num.m2t">Tracking calls in binary</span><p data-i18n="num.m2p">Zero analytics SDKs, zero cookies, zero bundled commercial catalogs.</p></div><div><b>10</b><span data-i18n="num.m3t">On-demand i18n packs</span><p data-i18n="num.m3p">English built in; download any of 10 world languages with SHA-256 verification.</p></div></div></section>
 
-    <section id="weight-engine" class="section">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow" data-i18n="we.eyebrow">Interactive model</p>
-            <h2 data-i18n="we.title">9 criteria, 100 points, 6 listening modes.</h2>
-          </div>
-          <p data-i18n="we.sub">Switch modes below to see how Foco redistributes 100 points across emotion, vocals, structure, dynamics, identity, beat, timbre, style, and genre.</p>
-        </div>
-        <div class="engine-box">
-          <div class="mode-pills" id="mode-pills"></div>
-          <div class="bars" id="weight-bars"></div>
-          <div class="engine-meta">
-            <span id="mode-desc"></span>
-            <strong id="weight-sum">Total: 100 / 100 pts</strong>
-          </div>
-        </div>
-        <div class="case-callout">
-          <p data-i18n="we.case">Want the full technical deep dive comparing this architecture against generic streaming AI DJs?</p>
-          <a class="btn" href="https://lucas-ol.com/?secao=projetos&amp;projeto=foco&amp;ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="lucas-ol" data-i18n="we.caseBtn">Read Weight Engine case study ↗</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="numbers">
-      <div class="wrap numbers-grid">
-        <div>
-          <p class="eyebrow" data-i18n="num.eyebrow">Built for clarity</p>
-          <h2 data-i18n="num.title">Numbers with context.</h2>
-        </div>
-        <div class="metric">
-          <strong>100 pts</strong>
-          <span data-i18n="num.m1t">9 criteria × 6 modes</span>
-          <p data-i18n="num.m1p">Explicit, bounded weights (1..40 per criterion) that prevent acoustic cloning.</p>
-        </div>
-        <div class="metric">
-          <strong>0</strong>
-          <span data-i18n="num.m2t">Tracking calls in binary</span>
-          <p data-i18n="num.m2p">Zero analytics SDKs, zero cookies, zero bundled commercial catalogs.</p>
-        </div>
-        <div class="metric">
-          <strong>10</strong>
-          <span data-i18n="num.m3t">On-demand i18n packs</span>
-          <p data-i18n="num.m3p">English built in; download any of 10 world languages with SHA-256 verification.</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="compare" class="section">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow" data-i18n="cmp.eyebrow">Why not just use…</p>
-            <h2 data-i18n="cmp.title">How Foco compares.</h2>
-          </div>
-          <p data-i18n="cmp.sub">Designed for people who live in the terminal and want real control over how music gets picked for deep work.</p>
-        </div>
-        <div class="compare-wrap">
-          <table class="compare">
+<section class="block fade" id="compare"><div class="block-head"><div><p class="label" data-i18n="cmp.eyebrow">Why not just use…</p><h2 data-i18n="cmp.title">How Foco compares.</h2></div><p data-i18n="cmp.sub">Designed for people who live in the terminal and want real control over how music gets picked for deep work.</p></div>
+<div class="table-wrap"><table>
             <thead>
               <tr>
                 <th data-i18n="cmp.aspect">Aspect</th>
@@ -729,142 +114,67 @@
                 <td class="ours" data-i18n="cmp.r4c">Disk-backed focus sprints + mpv/yt-dlp playback in one TUI</td>
               </tr>
             </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
+          </table></div></section>
 
-    <section id="install" class="section section-dark">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow" data-i18n="ins.eyebrow">Release v1.0.0</p>
-            <h2 data-i18n="ins.title">Download for Linux, macOS, or Windows.</h2>
-          </div>
-          <p data-i18n="ins.sub">Prebuilt binaries with SHA-256 checksums, or compile from source with Cargo. Install mpv and yt-dlp for audio streaming and Taste Curator discovery.</p>
-        </div>
+<section class="block fade" id="install"><div class="block-head"><div><p class="label" data-i18n="ins.eyebrow">Release v1.0.0</p><h2 data-i18n="ins.title">Download for Linux, macOS, or Windows.</h2></div><p data-i18n="ins.sub">Prebuilt binaries with SHA-256 checksums, or compile from source with Cargo. Install mpv and yt-dlp for audio streaming and Taste Curator discovery.</p></div>
+<div class="dl-grid">
+<a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-linux-x86_64.tar.gz"><strong>Linux (x86_64) ↓</strong><span>foco-v1.0.0-linux-x86_64.tar.gz</span></a>
+<a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-aarch64.tar.gz"><strong>macOS (Apple Silicon) ↓</strong><span>foco-v1.0.0-macos-aarch64.tar.gz</span></a>
+<a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-x86_64.tar.gz"><strong>macOS (Intel x86_64) ↓</strong><span>foco-v1.0.0-macos-x86_64.tar.gz</span></a>
+<a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-windows-x86_64.zip"><strong>Windows (x86_64) ↓</strong><span>foco-v1.0.0-windows-x86_64.zip</span></a>
+</div>
+<div class="dock" style="max-width:none;margin:0"><div class="dock-tabs" role="tablist"><button type="button" role="tab" class="dock-tab tab-btn active" data-tab="linux" aria-selected="true">Linux</button><button type="button" role="tab" class="dock-tab tab-btn" data-tab="macos" aria-selected="false">macOS</button><button type="button" role="tab" class="dock-tab tab-btn" data-tab="windows" aria-selected="false">Windows</button><span class="dock-ind"></span></div>
+<div class="dock-body"><pre id="install-code"></pre><button type="button" class="btn copy-btn" id="copy-cmd" data-i18n="ins.copy">Copy</button></div>
+<p class="dock-note" id="install-note"></p></div></section>
 
-        <div class="dl-grid">
-          <a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-linux-x86_64.tar.gz">
-            <strong>Linux (x86_64) ↓</strong>
-            <span>foco-v1.0.0-linux-x86_64.tar.gz</span>
-          </a>
-          <a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-aarch64.tar.gz">
-            <strong>macOS (Apple Silicon) ↓</strong>
-            <span>foco-v1.0.0-macos-aarch64.tar.gz</span>
-          </a>
-          <a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-macos-x86_64.tar.gz">
-            <strong>macOS (Intel x86_64) ↓</strong>
-            <span>foco-v1.0.0-macos-x86_64.tar.gz</span>
-          </a>
-          <a class="dl-card" href="https://github.com/LucasOl1337/foco/releases/download/v1.0.0/foco-v1.0.0-windows-x86_64.zip">
-            <strong>Windows (x86_64) ↓</strong>
-            <span>foco-v1.0.0-windows-x86_64.zip</span>
-          </a>
-        </div>
+<section class="block fade" id="i18n"><div class="block-head"><div><p class="label" data-i18n="i18n.eyebrow">International from day one</p><h2 data-i18n="i18n.title">10 on-demand i18n language packs.</h2></div><p data-i18n="i18n.sub">English ships embedded inside the binary. Download any of the 10 most spoken languages on demand with SHA-256 verification; the AI DJ and Curator reply in your language.</p></div>
+<div class="lang-grid">
+<div class="lang-chip"><div>English<span>Built-in default</span></div><code>en</code></div>
+<div class="lang-chip"><div>Português<span>Language pack</span></div><code>pt</code></div>
+<div class="lang-chip"><div>Español<span>Language pack</span></div><code>es</code></div>
+<div class="lang-chip"><div>中文<span>Language pack</span></div><code>zh</code></div>
+<div class="lang-chip"><div>हिन्दी<span>Language pack</span></div><code>hi</code></div>
+<div class="lang-chip"><div>العربية<span>Language pack</span></div><code>ar</code></div>
+<div class="lang-chip"><div>Français<span>Language pack</span></div><code>fr</code></div>
+<div class="lang-chip"><div>বাংলা<span>Language pack</span></div><code>bn</code></div>
+<div class="lang-chip"><div>Русский<span>Language pack</span></div><code>ru</code></div>
+<div class="lang-chip"><div>Bahasa Indonesia<span>Language pack</span></div><code>id</code></div>
+</div>
+<div class="cmd-box"><pre>$ foco lang list
+$ foco lang install pt
+$ foco lang set pt</pre></div></section>
 
-        <div class="tabs">
-          <button type="button" class="tab-btn active" data-tab="linux">Linux</button>
-          <button type="button" class="tab-btn" data-tab="macos">macOS</button>
-          <button type="button" class="tab-btn" data-tab="windows">Windows</button>
-        </div>
-        <div class="cmd-box">
-          <pre id="install-code"></pre>
-          <button type="button" class="copy-btn" id="copy-cmd" data-i18n="ins.copy">Copy</button>
-        </div>
-        <p class="install-note" id="install-note"></p>
-      </div>
-    </section>
-
-    <section id="i18n" class="section">
-      <div class="wrap">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow" data-i18n="i18n.eyebrow">International from day one</p>
-            <h2 data-i18n="i18n.title">10 on-demand i18n language packs.</h2>
-          </div>
-          <p data-i18n="i18n.sub">English ships embedded inside the binary. Download any of the 10 most spoken languages on demand with SHA-256 verification; the AI DJ and Curator reply in your language.</p>
-        </div>
-        <div class="lang-grid">
-          <div class="lang-chip"><div>English<span>Built-in default</span></div><code>en</code></div>
-          <div class="lang-chip"><div>Português<span>Language pack</span></div><code>pt</code></div>
-          <div class="lang-chip"><div>Español<span>Language pack</span></div><code>es</code></div>
-          <div class="lang-chip"><div>中文<span>Language pack</span></div><code>zh</code></div>
-          <div class="lang-chip"><div>हिन्दी<span>Language pack</span></div><code>hi</code></div>
-          <div class="lang-chip"><div>العربية<span>Language pack</span></div><code>ar</code></div>
-          <div class="lang-chip"><div>Français<span>Language pack</span></div><code>fr</code></div>
-          <div class="lang-chip"><div>বাংলা<span>Language pack</span></div><code>bn</code></div>
-          <div class="lang-chip"><div>Русский<span>Language pack</span></div><code>ru</code></div>
-          <div class="lang-chip"><div>Bahasa Indonesia<span>Language pack</span></div><code>id</code></div>
-        </div>
-        <div class="cmd-box">
-          <pre>foco lang list
-foco lang install pt
-foco lang set pt</pre>
-        </div>
-      </div>
-    </section>
-
-    <section id="faq" class="section section-dark faq">
-      <div class="wrap faq-grid">
-        <div>
-          <p class="eyebrow">FAQ</p>
-          <h2 style="margin-top:14px" data-i18n="faq.title">Straight answers.</h2>
-        </div>
-        <div>
-          <details>
+<section class="block fade faq" id="faq"><div class="block-head"><div><p class="label">FAQ</p><h2 data-i18n="faq.title">Straight answers.</h2></div><p></p></div><details>
             <summary data-i18n="faq.q1">Is the AI DJ really free without an API key?</summary>
             <p data-i18n="faq.a1">Yes. Foco connects to our locked multi-app gateway (ia.symbiose.si) with daily fair-use caps, zero keys in the binary, and deterministic local fallback when offline or capped. You can also point FOCO_DJ_URL to your own OpenAI-compatible server.</p>
-          </details>
-          <details>
+          </details><details>
             <summary data-i18n="faq.q2">Does Foco ship copyrighted music?</summary>
             <p data-i18n="faq.a2">Never. The binary and repository contain zero audio files or commercial catalogs. You build your own local library via manual links, local audio files, or the Taste Curator using yt-dlp on your own machine.</p>
-          </details>
-          <details>
+          </details><details>
             <summary data-i18n="faq.q3">Does the binary collect telemetry?</summary>
             <p data-i18n="faq.a3">No. There is zero analytics or tracking code inside the Rust binary. Only this public landing page records anonymous pageviews without cookies or personal profiles.</p>
-          </details>
-          <details>
+          </details><details>
             <summary data-i18n="faq.q4">Why AGPL-3.0?</summary>
             <p data-i18n="faq.a4">So anyone can inspect, audit, self-host, and contribute freely while keeping commercial hosted forks of the Weight Engine open to the community.</p>
-          </details>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <aside class="vitrine-bar" data-vitrine-root="foco" aria-label="More free projects">
-    <div class="wrap vitrine-inner">
-      <span class="vitrine-label" data-i18n="vit.label">More free projects by Lucas OL</span>
-      <ul class="vitrine-links">
-        <li><a href="https://ramdog.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="ramdog">RamDog ↗</a></li>
-        <li><a href="https://sussurro.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="sussurro">Sussurro ↗</a></li>
-        <li><a href="https://ponte.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="ponte">Ponte ↗</a></li>
-        <li><a href="https://benchmark.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="benchmark">Benchmark 3D ↗</a></li>
-        <li><a href="https://arrow.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="arrow">The Last Arrow ↗</a></li>
-        <li><a href="https://lucas-ol.com/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="lucas-ol">lucas-ol.com ↗</a></li>
-        <li><a class="support-pill" href="https://ia.symbiose.si/support?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="apoio" data-i18n="vit.support">☕ Support ↗</a></li>
-      </ul>
-    </div>
-  </aside>
-
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <span>Copyright &copy; 2026 Lucas Oliveira · GNU AGPL-3.0-only · foco.symbiose.si</span>
-      <span><a href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">Source code</a> · <a href="https://ia.symbiose.si/i18n/foco/v1/manifest.json" target="_blank" rel="noopener noreferrer">i18n manifest</a></span>
-    </div>
-  </footer>
-
-  <script>
+          </details></section>
+</div></main>
+<div class="shell"><aside class="more vitrine-bar" data-vitrine-root="foco" aria-label="More free projects"><div style="display:contents"><span class="label" data-i18n="vit.label">More free projects by Lucas OL</span><ul class="vitrine-links"><li><a href="https://ramdog.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="ramdog">RamDog ↗</a></li><li><a href="https://sussurro.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="sussurro">Sussurro ↗</a></li><li><a href="https://ponte.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="ponte">Ponte ↗</a></li><li><a href="https://benchmark.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="benchmark">Benchmark 3D ↗</a></li><li><a href="https://arrow.symbiose.si/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="arrow">The Last Arrow ↗</a></li><li><a href="https://lucas-ol.com/?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="lucas-ol">lucas-ol.com ↗</a></li><li><a href="https://ia.symbiose.si/support?ref=foco" target="_blank" rel="noopener noreferrer" data-vitrine-target="apoio" data-i18n="vit.support">☕ Support ↗</a></li></ul></div></aside>
+<footer class="foot label"><span>Copyright &copy; 2026 Lucas Oliveira · GNU AGPL-3.0-only · foco.symbiose.si</span><span><a href="https://github.com/LucasOl1337/foco" target="_blank" rel="noopener noreferrer">Source code</a><span class="sep">/</span><a href="https://ia.symbiose.si/i18n/foco/v1/manifest.json" target="_blank" rel="noopener noreferrer">i18n manifest</a></span></footer></div>
+<script>
     (function () {
       const COPY = {
         en: {
+          "strip.text": "Foco v1.0.0 is out. <a href=\"#install\">Download it</a>, free AI DJ included.",
+          "fig.hero": "Fig. 01 | The Weight Engine screen. Interface shown in Portuguese.",
+          "menu": "Menu",
+          "nav.install": "Install",
+          "cmd.copy": "Copy",
           "nav.weights": "Weight Engine",
           "nav.how": "Curator & DJ",
           "nav.compare": "Compare",
           "nav.download": "Download ↓",
           "hero.eyebrow": "Open-source · Rust · AGPL-3.0",
-          "hero.title": "Your music taste,<br /><span>inside the terminal.</span>",
+          "hero.title": "<span class=\"ln\">Your music taste,</span> <span class=\"ln\"><em>inside the terminal.</em></span>",
           "hero.lead": "Focus sprints and local music in Rust with a 9-criterion Weight Engine, Taste Curator, and free AI DJ. Zero tracking.",
           "hero.ctaDownload": "Download v1.0.0 ↓",
           "hero.ctaWeights": "Explore Weight Engine",
@@ -942,12 +252,17 @@ foco lang set pt</pre>
           "vit.support": "☕ Support ↗"
         },
         pt: {
+          "strip.text": "O Foco v1.0.0 j\u00e1 saiu. <a href=\"#install\">Baixe agora</a>, com DJ de IA gr\u00e1tis.",
+          "fig.hero": "Fig. 01 | Tela do Motor de Pesos.",
+          "menu": "Menu",
+          "nav.install": "Instalar",
+          "cmd.copy": "Copiar",
           "nav.weights": "Motor de Pesos",
           "nav.how": "Curador & DJ",
           "nav.compare": "Comparar",
           "nav.download": "Baixar ↓",
           "hero.eyebrow": "Código aberto · Rust · AGPL-3.0",
-          "hero.title": "Seu gosto musical,<br /><span>direto no terminal.</span>",
+          "hero.title": "<span class=\"ln\">Seu gosto musical,</span> <span class=\"ln\"><em>direto no terminal.</em></span>",
           "hero.lead": "Sprints de foco e música local em Rust com Motor de Pesos de 9 critérios, Curador de Gosto e DJ com IA grátis. Zero tracking.",
           "hero.ctaDownload": "Baixar v1.0.0 ↓",
           "hero.ctaWeights": "Explorar Motor de Pesos",
