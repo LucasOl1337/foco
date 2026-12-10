@@ -2043,4 +2043,291 @@ pub mod testes {
             Some(Evento::Controle(Controle::Faixa(1)))
         );
     }
+
+    #[test]
+    #[ignore = "micro-benchmark; run with cargo test --release bench_foco_ -- --ignored --nocapture"]
+    fn bench_foco_weight_engine_library_and_render() {
+        use std::time::Instant;
+
+        fn percentiles_ms(mut samples: Vec<f64>) -> (f64, f64) {
+            samples.sort_by(|a, b| a.total_cmp(b));
+            let p50 = samples[samples.len() / 2];
+            let p95 = samples[((samples.len() as f64 * 0.95) as usize).min(samples.len() - 1)];
+            (p50, p95)
+        }
+
+        // 1. Build realistic 1,000-track library + 500 acoustic measurements + 200 approved + 20 recent.
+        let cats = [
+            ("League", ""),
+            ("Rock", "Blues Groove"),
+            ("Rock", "Anthem"),
+            ("Electronic", "Synthwave"),
+            ("Ambient", "Spatial"),
+            ("Ambient", "Epic"),
+            ("Cinematic", "Orchestral"),
+            ("Dark Pop", "Night"),
+            ("Meditação", "Zen"),
+            ("Lo-Fi", "Chill"),
+        ];
+        const TRACKS: usize = 1000;
+        let tracks: Vec<Faixa> = (0..TRACKS)
+            .map(|i| {
+                let (cat, sub) = cats[i % cats.len()];
+                Faixa {
+                    nome: format!("Focus Track #{i:04} — {cat}"),
+                    url: format!("https://example.invalid/watch?v=track{i:04}&expire=1900000000"),
+                    inicio: 0.0,
+                    duracao: if i % 7 == 0 { 1800.0 } else { 210.0 + (i % 120) as f64 },
+                    categoria: cat.into(),
+                    estilo: if sub.is_empty() { None } else { Some(sub.into()) },
+                    artista: format!("Artist {}", i % 40),
+                    teste: i % 10 == 0,
+                }
+            })
+            .collect();
+        let medicoes: Vec<(String, Medicao)> = (0..500)
+            .map(|i| {
+                (
+                    tracks[i * 2].nome.clone(),
+                    Medicao {
+                        graves: 35.0 + (i % 40) as f64,
+                        medios: 30.0 + (i % 30) as f64,
+                        agudos: 15.0 + (i % 20) as f64,
+                        dinamica: 8.0 + (i % 10) as f64,
+                        bpm: 90 + (i % 60) as i64,
+                    },
+                )
+            })
+            .collect();
+        let aprovadas: BTreeSet<String> = (0..200).map(|i| tracks[i * 5].nome.clone()).collect();
+        let recentes: Vec<String> = (0..20).map(|i| tracks[i * 13].nome.clone()).collect();
+        let pesos = pesos_base();
+        let crit = Criterio {
+            modo: "foco_eletronico",
+            pesos: &pesos,
+            aprovadas: &aprovadas,
+            medicoes: &medicoes,
+            recentes: &recentes,
+            duracao: "normal",
+        };
+
+        // Bench A: dj::classificar over 1,000 tracks + 500 medicoes
+        for _ in 0..5 {
+            std::hint::black_box(classificar(&tracks, &crit));
+        }
+        let mut classificar_times = Vec::with_capacity(60);
+        for _ in 0..60 {
+            let t0 = Instant::now();
+            let ranked = classificar(std::hint::black_box(&tracks), std::hint::black_box(&crit));
+            classificar_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(ranked.len());
+        }
+        let (cl_p50, cl_p95) = percentiles_ms(classificar_times);
+        let ranked_ref = classificar(&tracks, &crit);
+
+        // Bench B: dj::recalibrar_pesos (2,000 adaptive updates)
+        let mut recal_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let mut cur = pesos_neutros();
+            let t0 = Instant::now();
+            for i in 0..2_000 {
+                cur = recalibrar_pesos(&cur, &tracks[i % TRACKS], i % 2 == 0);
+            }
+            recal_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(cur.len());
+        }
+        let (rc_p50, rc_p95) = percentiles_ms(recal_times);
+
+        // Bench C: dj::resolver_playlist (20 requested names vs 1,000 tracks, 100x)
+        let pedidos: Vec<Value> = (0..20)
+            .map(|i| {
+                if i % 2 == 0 {
+                    json!(tracks[(i * 47) % TRACKS].nome.to_lowercase())
+                } else {
+                    json!(tracks[(i * 31) % TRACKS].nome)
+                }
+            })
+            .collect();
+        let mut resolve_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..100 {
+                let res = resolver_playlist(
+                    std::hint::black_box(&pedidos),
+                    std::hint::black_box(&tracks),
+                    std::hint::black_box(&ranked_ref),
+                    4,
+                    6,
+                );
+                acc += res.len();
+            }
+            resolve_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (rp_p50, rp_p95) = percentiles_ms(resolve_times);
+
+        // Bench D: dj::extrair_objeto + carregar_perfil (profile & LLM JSON parsing)
+        let llm_reply = "Here is your DJ mix:\n```json\n{\"reply\":\"Deep flow\",\"mood\":\"deep flow\",\"mode\":\"foco_eletronico\",\"playlist\":[\"Focus Track #0000 — League\"]}\n```\n";
+        let mut extrair_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..500 {
+                if let Some(obj) = extrair_objeto(std::hint::black_box(llm_reply)) {
+                    acc += obj.len();
+                }
+            }
+            extrair_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (ex_p50, ex_p95) = percentiles_ms(extrair_times);
+
+        let raiz_perfil = pasta_de_teste("bench-perfil");
+        std::fs::write(
+            raiz_perfil.join("perfil-musical.md"),
+            "# Musical Profile\nDeep focus profile.\n\n\
+             | Criterion | Rank | Weight |\n\
+             | --- | --- | --- |\n\
+             | Emotion | 1 | **28** |\n\
+             | Vocals | 2 | **20** |\n\
+             | Structure | 3 | **17** |\n\
+             | Dynamics | 4 | **14** |\n\
+             | Identity | 5 | **9** |\n\
+             | Beat | 6 | **5** |\n\
+             | Timbre | 7 | **4** |\n\
+             | Style | 8 | **2** |\n\
+             | Genre | 9 | **1** |\n",
+        )
+        .unwrap();
+        let mut perfil_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..100 {
+                let (b, m, s) = carregar_perfil(std::hint::black_box(&raiz_perfil));
+                acc += b.len() + m.len() + s.len();
+            }
+            perfil_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (pf_p50, pf_p95) = percentiles_ms(perfil_times);
+
+        // Bench E: app::grupos_de_musica over 1,000 tracks + 500 saved order entries (50x)
+        let ordem_salva: Vec<String> = (0..500).map(|i| tracks[i * 2].nome.clone()).collect();
+        let excluidas: BTreeSet<String> = (0..50).map(|i| tracks[i * 17].nome.clone()).collect();
+        let mut grupos_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..50 {
+                let g = crate::app::grupos_de_musica(
+                    std::hint::black_box(&tracks),
+                    std::hint::black_box(&excluidas),
+                    std::hint::black_box(&ordem_salva),
+                    std::hint::black_box(&aprovadas),
+                );
+                acc += g.len();
+            }
+            grupos_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (gr_p50, gr_p95) = percentiles_ms(grupos_times);
+
+        // Bench F: Loja::historico + progresso::painel over 1,000 history lines + 200 attachments
+        let raiz_hist = pasta_de_teste("bench-hist");
+        let mut hist_buf = String::with_capacity(200_000);
+        let mut anex_buf = String::with_capacity(30_000);
+        for i in 0..1_000usize {
+            let day = 1 + (i % 28);
+            let hour = 8 + (i % 12);
+            let sid = format!("202611{day:02}-{hour:02}0000-{i:04x}");
+            let proj = format!("Project-{}", i % 12);
+            hist_buf.push_str(&format!(
+                "{{\"id\":\"{sid}\",\"projeto\":\"{proj}\",\"motivo\":\"Task {i}\",\"inicio\":\"2026-11-{day:02}T{hour:02}:00:00-03:00\",\"focado_s\":1500,\"planejado_s\":1500,\"status\":\"concluida\"}}\n"
+            ));
+            if i % 5 == 0 {
+                anex_buf.push_str(&format!(
+                    "{{\"id\":\"{sid}\",\"resultado\":\"sim\",\"commits\":2,\"amostrado_s\":1400,\"distracao_s\":120}}\n"
+                ));
+            }
+        }
+        std::fs::write(raiz_hist.join("historico.jsonl"), &hist_buf).unwrap();
+        std::fs::write(raiz_hist.join("anexos.jsonl"), &anex_buf).unwrap();
+        let loja = crate::sessoes::Loja::em(&raiz_hist);
+        let ref_dt = base::de_iso("2026-11-28T20:00:00-03:00");
+        let mut hist_times = Vec::with_capacity(30);
+        for _ in 0..30 {
+            let t0 = Instant::now();
+            let itens = loja.historico();
+            let p = crate::progresso::painel(std::hint::black_box(&itens), ref_dt);
+            hist_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(p.semana_s + p.sequencia);
+        }
+        let (hi_p50, hi_p95) = percentiles_ms(hist_times);
+
+        // Bench G: projetos::slug + sessoes::ler_minutos (2,000 calls each)
+        let slug_inputs = [
+            "NexSales V2 · Clínica Santa Marina",
+            "RamDog — Process Manager",
+            "  Foco & Audio DJ 2026!  ",
+            "sfr-resgate-digital",
+        ];
+        let min_inputs = ["25", "45m", "90min", "1h", "1h30", "2h 15m", "invalid"];
+        let mut parse_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for i in 0..2_000 {
+                acc += crate::projetos::slug(std::hint::black_box(slug_inputs[i % 4])).len();
+                acc += crate::sessoes::ler_minutos(std::hint::black_box(min_inputs[i % 7]))
+                    .unwrap_or(0) as usize;
+            }
+            parse_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (pa_p50, pa_p95) = percentiles_ms(parse_times);
+
+        // Bench H: tela::Quadro framebuffer render (160x50 × 60 frames)
+        let mut quadro = crate::tela::Quadro::novo(50, 160);
+        let mut render_times = Vec::with_capacity(40);
+        for _ in 0..40 {
+            let t0 = Instant::now();
+            for frame in 0..60 {
+                quadro.limpar(50, 160);
+                quadro.caixa(1, 2, 100, 46, true, crate::tela::PANEL);
+                quadro.caixa(1, 104, 54, 46, false, crate::tela::PANEL);
+                for y in 3..45 {
+                    quadro.texto(
+                        y,
+                        4,
+                        "Focus Track #0042 — Electronic · Synthwave [03:45]",
+                        crate::tela::tinta(crate::tela::FG).sobre(crate::tela::PANEL),
+                        Some(94),
+                    );
+                }
+                quadro.link(
+                    44,
+                    4,
+                    "https://foco.symbiose.si/?ref=foco",
+                    "https://foco.symbiose.si/?ref=foco",
+                    crate::tela::tinta(crate::tela::ACCENT).sobre(crate::tela::PANEL),
+                    Some(90),
+                );
+                std::hint::black_box((quadro.h, frame));
+            }
+            render_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        let (rn_p50, rn_p95) = percentiles_ms(render_times);
+
+        println!("BENCH_FOCO classificar_1000x500med p50={cl_p50:.3}ms p95={cl_p95:.3}ms");
+        println!("BENCH_FOCO recalibrar_pesos_2000x p50={rc_p50:.3}ms p95={rc_p95:.3}ms");
+        println!("BENCH_FOCO resolver_playlist_100x p50={rp_p50:.3}ms p95={rp_p95:.3}ms");
+        println!("BENCH_FOCO extrair_objeto_500x p50={ex_p50:.3}ms p95={ex_p95:.3}ms");
+        println!("BENCH_FOCO carregar_perfil_100x p50={pf_p50:.3}ms p95={pf_p95:.3}ms");
+        println!("BENCH_FOCO grupos_de_musica_1000x50 p50={gr_p50:.3}ms p95={gr_p95:.3}ms");
+        println!("BENCH_FOCO historico_painel_1000 p50={hi_p50:.3}ms p95={hi_p95:.3}ms");
+        println!("BENCH_FOCO slug_and_ler_minutos_2000x p50={pa_p50:.3}ms p95={pa_p95:.3}ms");
+        println!("BENCH_FOCO quadro_render_160x50_60f p50={rn_p50:.3}ms p95={rn_p95:.3}ms");
+    }
 }
