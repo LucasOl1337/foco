@@ -586,9 +586,14 @@ mod hardening_tests {
 
     #[test]
     fn dj_extrair_objeto_and_perfil_edge_cases() {
-        let multi_fence = "Intro\n```text\nnot json\n```\n```JSON\n{\"mode\":\"cinematico\",\"n\":2}\n```\n";
+        let multi_fence = "Intro {not json}\n```text\n{also not json}\n```\n```JSON\n{\"mode\":\"cinematico\",\"n\":2}\n```\nOutro {lixo}\n";
         let obj = dj::extrair_objeto(multi_fence).expect("must extract second JSON fence");
         assert_eq!(base::texto(&obj, "mode"), "cinematico");
+
+        let four_fence = "Prefix {broken}\n````JSON\n{\"mode\":\"calmo\",\"ticks\":\"```\"}\n````\nSuffix {broken}";
+        let obj4 = dj::extrair_objeto(four_fence).expect("must extract 4-backtick JSON fence");
+        assert_eq!(base::texto(&obj4, "mode"), "calmo");
+        assert_eq!(base::texto(&obj4, "ticks"), "```");
 
         let raw_braces = "prefix {\"ok\":true} suffix";
         let obj = dj::extrair_objeto(raw_braces).expect("must extract raw JSON object");

@@ -186,7 +186,11 @@ impl Quadro {
             usado += celulas;
             if celulas == 0 {
                 if coluna > x {
-                    self.celulas[inicio + coluna as usize - 1].append_combining(c);
+                    let mut target = inicio + coluna as usize - 1;
+                    if self.celulas[target].ch == '\0' && coluna > x + 1 {
+                        target -= 1;
+                    }
+                    self.celulas[target].append_combining(c);
                 }
                 continue;
             }
@@ -640,5 +644,49 @@ mod testes {
             q.links(),
             vec!["https://ramdog.symbiose.si/?ref=foco"]
         );
+    }
+
+    #[test]
+    fn combining_mark_e_variation_selector_apos_caractere_largo_ficam_na_celula_lider() {
+        // CJK wide char ('か', width 2) + combining voiced mark ('\u{3099}', width 0)
+        assert_eq!(largura('か'), 2);
+        assert_eq!(largura('\u{3099}'), 0);
+        // Wide emoji ('👍', width 2) + variation selector-16 ('\u{FE0F}', width 0)
+        assert_eq!(largura('👍'), 2);
+        assert_eq!(largura('\u{FE0F}'), 0);
+        // Wide emoji + ZWJ ('\u{200D}', width 0) + wide emoji
+        assert_eq!(largura('👨'), 2);
+        assert_eq!(largura('\u{200D}'), 0);
+
+        let mut q = Quadro::novo(4, 30);
+        q.t(0, 2, "か\u{3099}!", tinta(FG));
+        let row0 = q.linha(0);
+        assert!(row0.contains("か\u{3099}!"), "linha 0: {row0:?}");
+        // Combining mark must sit on the leading cell (col 2), not the trailing '\0' cell (col 3).
+        assert_eq!(q.celulas[2].ch, 'か');
+        assert_eq!(q.celulas[2].extra.as_deref(), Some("\u{3099}"));
+        assert_eq!(q.celulas[3].ch, '\0');
+        assert_eq!(q.celulas[3].extra, None);
+
+        q.t(1, 0, "👍\u{FE0F} 👨\u{200D}💻", tinta(FG));
+        let row1 = q.linha(1);
+        assert!(row1.contains("👍\u{FE0F}"), "linha 1: {row1:?}");
+        assert!(row1.contains("👨\u{200D}💻"), "linha 1: {row1:?}");
+
+        // OSC-8 hyperlink path preserves combining marks on wide leading cells too.
+        q.link(
+            2,
+            1,
+            "👍\u{FE0F}ok",
+            "https://foco.symbiose.si/",
+            tinta(ACCENT),
+            Some(12),
+        );
+        assert!(q.linha(2).contains("👍\u{FE0F}ok"));
+
+        // Narrow base + combining mark and leading combining mark stay safe.
+        q.t(3, 1, "\u{0301}e\u{0301}", tinta(FG));
+        assert!(q.linha(3).contains("e\u{0301}"));
+        assert_eq!(q.celulas[(3 * q.w) as usize].extra, None);
     }
 }

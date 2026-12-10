@@ -1102,23 +1102,57 @@ fn parse_linha_de_peso(linha: &str) -> Option<(&str, i64)> {
     Some((rotulo, valor))
 }
 
+fn find_closing_fence(haystack: &str, fence_len: usize) -> Option<usize> {
+    let bytes = haystack.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let rel = haystack[i..].find("```")?;
+        let pos = i + rel;
+        let mut run = 3;
+        while pos + run < bytes.len() && bytes[pos + run] == b'`' {
+            run += 1;
+        }
+        if run >= fence_len {
+            return Some(pos);
+        }
+        i = pos + run;
+    }
+    None
+}
+
 fn extrair_bloco_cercado(texto: &str) -> Option<&str> {
-    let mut cursor = texto;
-    while let Some(open) = cursor.find("```") {
-        let mut rest = &cursor[open + 3..];
-        if let Some(after_json) = rest.strip_prefix("json") {
-            rest = after_json;
+    let bytes = texto.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let Some(rel) = texto[i..].find("```") else {
+            break;
+        };
+        let open = i + rel;
+        let mut fence_len = 3;
+        while open + fence_len < bytes.len() && bytes[open + fence_len] == b'`' {
+            fence_len += 1;
+        }
+        let after_open = open + fence_len;
+        let mut rest = &texto[after_open..];
+        if rest.len() >= 4 && rest.as_bytes()[..4].eq_ignore_ascii_case(b"json") {
+            let after_tag = &rest[4..];
+            if after_tag.is_empty()
+                || after_tag.starts_with('{')
+                || after_tag.starts_with(char::is_whitespace)
+            {
+                rest = after_tag;
+            }
         }
         let trimmed_start = rest.trim_start();
         if trimmed_start.starts_with('{') {
-            if let Some(close) = trimmed_start.find("```") {
+            if let Some(close) = find_closing_fence(trimmed_start, fence_len) {
                 let candidate = trimmed_start[..close].trim_end();
                 if candidate.ends_with('}') {
                     return Some(candidate);
                 }
             }
         }
-        cursor = &cursor[open + 3..];
+        i = after_open;
     }
     None
 }
@@ -2576,5 +2610,35 @@ pub mod testes {
         println!("BENCH_FOCO historico_painel_1000 p50={hi_p50:.3}ms p95={hi_p95:.3}ms");
         println!("BENCH_FOCO slug_and_ler_minutos_2000x p50={pa_p50:.3}ms p95={pa_p95:.3}ms");
         println!("BENCH_FOCO quadro_render_160x50_60f p50={rn_p50:.3}ms p95={rn_p95:.3}ms");
+    }
+
+    #[test]
+    fn extrair_bloco_cercado_aceita_4_crases_e_json_case_insensitive_sem_fallback() {
+        // Case-insensitive ```JSON preceded by prose and a non-JSON block containing braces
+        // (so the `{..}` fallback in `extrair_objeto` would fail if fence parsing missed).
+        let upper = "Nota {lixo antes}\n```text\n{not json}\n```\n```JSON\n{\"mode\":\"cinematico\",\"n\":2}\n```\nFim {lixo depois}";
+        assert_eq!(
+            extrair_bloco_cercado(upper),
+            Some("{\"mode\":\"cinematico\",\"n\":2}")
+        );
+        let obj = extrair_objeto(upper).expect("must extract ```JSON fence without fallback");
+        assert_eq!(base::texto(&obj, "mode"), "cinematico");
+
+        // 4-backtick fence containing inner 3-backtick sequence inside JSON string + surrounding braces.
+        let four_ticks = "Antes {ignorar}\n````json\n{\"note\":\"use ``` aqui\",\"ok\":true}\n````\nDepois {ignorar}";
+        assert_eq!(
+            extrair_bloco_cercado(four_ticks),
+            Some("{\"note\":\"use ``` aqui\",\"ok\":true}")
+        );
+        let obj4 = extrair_objeto(four_ticks).expect("must extract 4-backtick fence without fallback");
+        assert_eq!(base::texto(&obj4, "note"), "use ``` aqui");
+
+        // 5-backtick mixed-case fence.
+        let five_ticks = "`````Json\n{\"k\":5}\n`````";
+        assert_eq!(extrair_bloco_cercado(five_ticks), Some("{\"k\":5}"));
+
+        // 4-backtick fence must NOT close on a 3-backtick sequence.
+        let unclosed_four = "````json\n{\"k\":4}\n```";
+        assert_eq!(extrair_bloco_cercado(unclosed_four), None);
     }
 }
