@@ -1261,4 +1261,27 @@ pub mod testes {
         .unwrap_err();
         assert!(err.contains("not found"), "{err}");
     }
+
+    #[test]
+    fn extrair_expire_edge_cases() {
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/audio?foo=1&expire=1760000000&bar=2"),
+            Some(1_760_000_000)
+        );
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/audio?expire=1760000123"),
+            Some(1_760_000_123)
+        );
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/v/expire/1760000999/stream.opus"),
+            Some(1_760_000_999)
+        );
+        assert_eq!(extrair_expire("https://cdn.example.com/noexpire=123"), None);
+        assert_eq!(extrair_expire("https://cdn.example.com/?expire=abc"), None);
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/?expire=99999999999999999999999"),
+            None
+        );
+        assert_eq!(extrair_expire("https://cdn.example.com/"), None);
+    }
 }

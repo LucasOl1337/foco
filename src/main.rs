@@ -2,6 +2,8 @@
 //!
 //! Copyright (C) 2026 Lucas Oliveira. Licensed under GNU AGPL-3.0-only.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
+
 mod app;
 mod atualizar;
 mod base;
@@ -506,4 +508,534 @@ fn principal() -> i32 {
 
 fn main() {
     std::process::exit(principal());
+}
+
+#[cfg(test)]
+mod hardening_tests {
+    use std::collections::BTreeSet;
+    use std::path::{Path, PathBuf};
+
+    use serde_json::json;
+
+    use crate::{app, base, dj, musica::Faixa, progresso, projetos, sessoes, tela};
+
+    fn make_faixa(nome: &str, categoria: &str, estilo: Option<&str>, duracao: f64, teste: bool) -> Faixa {
+        Faixa {
+            nome: nome.to_string(),
+            categoria: categoria.to_string(),
+            url: format!("https://example.com/{nome}"),
+            duracao,
+            estilo: estilo.map(str::to_string),
+            teste,
+            inicio: 0.0,
+            artista: String::new(),
+        }
+    }
+
+    #[test]
+    fn base_local_handles_non_finite_and_extreme_epochs_without_panic() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e20, -1e20] {
+            let dt = base::local(bad);
+            assert_eq!(dt.timestamp(), 0, "expected Unix epoch fallback for {bad:?}");
+        }
+        let valid = base::local(1_700_000_000.5);
+        assert_eq!(valid.timestamp(), 1_700_000_000);
+    }
+
+    #[test]
+    fn sessoes_ler_minutos_edge_cases() {
+        assert_eq!(sessoes::ler_minutos("1").unwrap(), 1);
+        assert_eq!(sessoes::ler_minutos("1440").unwrap(), 1440);
+        assert_eq!(sessoes::ler_minutos("24h").unwrap(), 1440);
+        assert_eq!(sessoes::ler_minutos("24h0m").unwrap(), 1440);
+        assert_eq!(sessoes::ler_minutos("1h 30min").unwrap(), 90);
+        assert_eq!(sessoes::ler_minutos(" 1H  15M ").unwrap(), 75);
+        assert_eq!(sessoes::ler_minutos("45m").unwrap(), 45);
+        assert_eq!(sessoes::ler_minutos("45min").unwrap(), 45);
+
+        for invalid in [
+            "",
+            "0",
+            "0m",
+            "0h",
+            "0h0m",
+            "1441",
+            "24h1m",
+            "25h",
+            "999999999999999999999999",
+            "1h abc",
+            "1h30s",
+            "-15",
+            "abc",
+        ] {
+            assert!(
+                sessoes::ler_minutos(invalid).is_err(),
+                "expected error for invalid duration {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn projetos_slug_edge_cases() {
+        assert_eq!(projetos::slug("Café & Açúcar"), "cafe-acucar");
+        assert_eq!(projetos::slug("São Paulo 2026 — Dev"), "sao-paulo-2026-dev");
+        assert_eq!(projetos::slug("---foo---"), "foo");
+        assert_eq!(projetos::slug("!!!"), "projeto");
+        assert_eq!(projetos::slug(""), "projeto");
+    }
+
+    #[test]
+    fn dj_extrair_objeto_and_perfil_edge_cases() {
+        let multi_fence = "Intro\n```text\nnot json\n```\n```JSON\n{\"mode\":\"cinematico\",\"n\":2}\n```\n";
+        let obj = dj::extrair_objeto(multi_fence).expect("must extract second JSON fence");
+        assert_eq!(base::texto(&obj, "mode"), "cinematico");
+
+        let raw_braces = "prefix {\"ok\":true} suffix";
+        let obj = dj::extrair_objeto(raw_braces).expect("must extract raw JSON object");
+        assert_eq!(obj.get("ok"), Some(&json!(true)));
+
+        assert!(dj::extrair_objeto("```json\n{\"unclosed\":1").is_none());
+        assert!(dj::extrair_objeto("no braces here").is_none());
+        assert!(dj::extrair_objeto("{malformed json}").is_none());
+
+        let dir = base::pasta_de_teste("hardening-perfil");
+        std::fs::write(
+            dir.join("perfil-musical.md"),
+            "# Perfil\nLinha de resumo.\n\n\
+             | Critério | Posição | Peso |\n\
+             | Emoção | 1 | **30** |\n\
+             | Voz | 2 | **20** |\n\
+             | Estrutura | 3 | **15** |\n\
+             | Dinâmica | 4 | **15** |\n\
+             | Identidade | 5 | **10** |\n\
+             | Batida | 6 | **4** |\n\
+             | Timbre | 7 | **3** |\n\
+             | Estilo | 8 | **2** |\n\
+             | Gênero | 9 | **1** |\n\
+             - Evitar faixas com queda brusca\n",
+        )
+        .unwrap();
+        let (pesos, modos, resumo) = dj::carregar_perfil(&dir);
+        let soma: i64 = dj::CRITERIOS
+            .iter()
+            .map(|c| pesos.get(*c).and_then(|v| v.as_i64()).unwrap_or(0))
+            .sum();
+        assert_eq!(soma, 100);
+        assert_eq!(pesos.get("emocao").and_then(|v| v.as_i64()), Some(30));
+        assert!(!modos.is_empty());
+        assert!(resumo.contains("Evitar faixas"));
+    }
+
+    #[test]
+    fn dj_classificar_and_resolver_playlist_edge_cases() {
+        let tracks = vec![
+            make_faixa("Épico — Tema", "Cinematic", None, 200.0, false),
+            make_faixa("Alpha — Beat", "Electronic", Some("Synth"), 210.0, false),
+            make_faixa("alpha — beat", "Electronic", Some("Synth"), 210.0, false),
+            make_faixa("Deep Long Ambient", "Ambient", None, 900.0, false),
+        ];
+        let aprovadas: BTreeSet<String> = ["Épico — Tema".to_string()].into_iter().collect();
+        let medicoes = vec![(
+            "Épico — Tema".to_string(),
+            dj::Medicao {
+                graves: 50.0,
+                medios: 45.0,
+                agudos: 20.0,
+                dinamica: 12.0,
+                bpm: 118,
+            },
+        )];
+        let recentes = vec!["Deep Long Ambient".to_string()];
+        let pesos = dj::pesos_base();
+        let crit = dj::Criterio {
+            modo: "cinematico",
+            pesos: &pesos,
+            aprovadas: &aprovadas,
+            medicoes: &medicoes,
+            recentes: &recentes,
+            duracao: "normal",
+        };
+        let ranked = dj::classificar(&tracks, &crit);
+        assert_eq!(ranked.len(), tracks.len());
+        assert_eq!(ranked[0].1.nome, "Épico — Tema");
+
+        // Exact match wins; case-insensitive fallback picks last matching duplicate (both paths).
+        let pedidos = vec![
+            json!("  épico — tema "),
+            json!("ALPHA — BEAT"),
+            json!("nonexistent"),
+            json!(123),
+        ];
+        let resolved_small = dj::resolver_playlist(&pedidos, &tracks, &ranked, 3, 4);
+        assert_eq!(resolved_small[0], "Épico — Tema");
+        assert_eq!(resolved_small[1], "alpha — beat");
+        assert_eq!(resolved_small.len(), 4);
+
+        // Exercise the >= 32 requests HashMap path as well on >= 64 active tracks.
+        let big_tracks: Vec<Faixa> = (0..80)
+            .map(|i| {
+                let name = if i == 10 {
+                    "Dup — Track".to_string()
+                } else if i == 70 {
+                    "dup — track".to_string()
+                } else {
+                    format!("Track #{i:03} — Épico")
+                };
+                make_faixa(&name, "Electronic", None, 200.0, false)
+            })
+            .collect();
+        let big_ranked = dj::classificar(&big_tracks, &crit);
+        let mut big_pedidos: Vec<serde_json::Value> = (0..35)
+            .map(|i| json!(format!("track #{i:03} — épico")))
+            .collect();
+        big_pedidos.push(json!("DUP — TRACK"));
+        let resolved_big = dj::resolver_playlist(&big_pedidos, &big_tracks, &big_ranked, 4, 6);
+        assert!(resolved_big.iter().any(|s| s == "Track #000 — Épico"));
+        assert!(resolved_big.iter().any(|s| s == "dup — track"));
+        assert!(!resolved_big.iter().any(|s| s == "Dup — Track"));
+    }
+
+    #[test]
+    fn tela_quadro_combining_wide_and_links_edge_cases() {
+        let mut q = tela::Quadro::novo(6, 20);
+        let style = tela::tinta(tela::FG).sobre(tela::PANEL);
+        // Combining acute accent attaches to preceding cell without consuming width.
+        q.texto(1, 1, "cafe\u{0301}", style, None);
+        assert!(q.linha(1).contains("cafe\u{0301}"));
+
+        // Wide CJK glyph occupies 2 columns and clips cleanly when only 1 column remains.
+        q.texto(2, 1, "音A", style, Some(3));
+        assert!(q.linha(2).contains("音A"));
+        q.texto(3, 1, "音音", style, Some(3));
+        let l3 = q.linha(3);
+        assert_eq!(l3.matches('音').count(), 1);
+
+        // Link cell overwritten with plain text must drop the old hyperlink.
+        q.link(4, 1, "click", "https://foco.symbiose.si/?ref=foco", style, None);
+        assert_eq!(q.links(), vec!["https://foco.symbiose.si/?ref=foco"]);
+        q.texto(4, 1, "plain", style, None);
+        assert!(q.links().is_empty());
+
+        // limpar same-size reuse and resize both reset cleanly.
+        q.caixa(0, 0, 10, 5, true, tela::PANEL);
+        q.limpar(6, 20);
+        assert!(q.linha(0).trim().is_empty());
+        q.limpar(3, 10);
+        assert_eq!((q.h, q.w), (3, 10));
+    }
+
+    #[test]
+    fn app_grupos_de_musica_and_quebrar_and_caber_edge_cases() {
+        let tracks = vec![
+            make_faixa("Excluded First", "Ambient", None, 200.0, false),
+            make_faixa("Rock Track", "Rock", None, 200.0, false),
+            make_faixa("Ambient Second", "Ambient", None, 200.0, false),
+            make_faixa("Unapproved Trial", "League", None, 200.0, true),
+            make_faixa("Approved Trial", "League", None, 200.0, true),
+            make_faixa("No Category", "", None, 200.0, false),
+        ];
+        let excluidas: BTreeSet<String> = ["Excluded First".to_string()].into_iter().collect();
+        let aprovadas: BTreeSet<String> = ["Approved Trial".to_string()].into_iter().collect();
+        let ordem = vec!["Excluded First".to_string(), "Rock Track".to_string()];
+
+        let grupos = app::grupos_de_musica(&tracks, &excluidas, &ordem, &aprovadas);
+        let cats: Vec<&str> = grupos.iter().map(|(c, _)| c.as_str()).collect();
+        // Excluded First established Ambient first in saved order, followed by Rock, League, Other.
+        assert_eq!(cats, vec!["Ambient", "Rock", "League", "Other"]);
+        let all_indices: Vec<usize> = grupos
+            .iter()
+            .flat_map(|(_, est)| est.iter().flat_map(|(_, ids)| ids.iter().copied()))
+            .collect();
+        assert!(!all_indices.contains(&1), "excluded track must be omitted");
+        assert!(!all_indices.contains(&4), "unapproved trial must be omitted");
+        assert!(all_indices.contains(&5), "approved trial must be included");
+
+        assert!(app::quebrar("", 10, None, "…").is_empty());
+        let wrapped = app::quebrar("supercalifragilistic", 6, Some(1), "…");
+        assert_eq!(wrapped.len(), 1);
+        assert!(wrapped[0].chars().count() <= 6);
+
+        let parts = vec!["αβγ".into(), "δεζ".into(), "ηθι".into()];
+        assert_eq!(progresso::caber(&parts, " · ", Some(9)), "αβγ · δεζ");
+        assert_eq!(progresso::caber(&parts, " · ", Some(2)), "αβγ");
+        assert_eq!(progresso::caber(&[], " · ", Some(10)), "");
+    }
+
+    fn strip_comments_and_strings(text: &str) -> Vec<(usize, String)> {
+        let bytes = text.as_bytes();
+        let n = bytes.len();
+        let mut i = 0;
+        let mut lineno = 1usize;
+        let mut line = String::new();
+        let mut out = Vec::new();
+        let mut block_depth = 0usize;
+
+        while i < n {
+            let b = bytes[i];
+            if block_depth > 0 {
+                if b == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+                    block_depth += 1;
+                    i += 2;
+                } else if b == b'*' && i + 1 < n && bytes[i + 1] == b'/' {
+                    block_depth -= 1;
+                    i += 2;
+                } else if b == b'\n' {
+                    out.push((lineno, std::mem::take(&mut line)));
+                    lineno += 1;
+                    i += 1;
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            if b == b'/' && i + 1 < n && bytes[i + 1] == b'/' {
+                while i < n && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            if b == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+                block_depth = 1;
+                i += 2;
+                continue;
+            }
+            if matches!(b, b'r' | b'b' | b'c') {
+                let prev_ident =
+                    i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+                let mut j = i;
+                if matches!(b, b'b' | b'c') && j + 1 < n && bytes[j + 1] == b'r' {
+                    j += 1;
+                }
+                if !prev_ident && bytes[j] == b'r' {
+                    let mut k = j + 1;
+                    while k < n && bytes[k] == b'#' {
+                        k += 1;
+                    }
+                    let hashes = k - (j + 1);
+                    if k < n && bytes[k] == b'"' {
+                        line.push_str("\"\"");
+                        i = k + 1;
+                        while i < n {
+                            if bytes[i] == b'"'
+                                && i + 1 + hashes <= n
+                                && bytes[i + 1..i + 1 + hashes].iter().all(|&c| c == b'#')
+                            {
+                                i += 1 + hashes;
+                                break;
+                            }
+                            if bytes[i] == b'\n' {
+                                out.push((lineno, std::mem::take(&mut line)));
+                                lineno += 1;
+                            }
+                            i += 1;
+                        }
+                        continue;
+                    }
+                }
+            }
+            if b == b'"' {
+                line.push_str("\"\"");
+                i += 1;
+                while i < n {
+                    if bytes[i] == b'\\' && i + 1 < n {
+                        if bytes[i + 1] == b'\n' {
+                            out.push((lineno, std::mem::take(&mut line)));
+                            lineno += 1;
+                        }
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    }
+                    if bytes[i] == b'\n' {
+                        out.push((lineno, std::mem::take(&mut line)));
+                        lineno += 1;
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+            if b == b'\'' {
+                if i + 2 < n && bytes[i + 1] != b'\\' && bytes[i + 2] == b'\'' {
+                    line.push_str("''");
+                    i += 3;
+                    continue;
+                }
+                if i + 1 < n && bytes[i + 1] == b'\\' {
+                    let mut k = i + 2;
+                    while k < n && bytes[k] != b'\'' && bytes[k] != b'\n' {
+                        k += 1;
+                    }
+                    if k < n && bytes[k] == b'\'' {
+                        line.push_str("''");
+                        i = k + 1;
+                        continue;
+                    }
+                }
+            }
+            if b == b'\n' {
+                out.push((lineno, std::mem::take(&mut line)));
+                lineno += 1;
+                i += 1;
+                continue;
+            }
+            line.push(b as char);
+            i += 1;
+        }
+        if !line.is_empty() {
+            out.push((lineno, line));
+        }
+        out
+    }
+
+    fn is_positive_cfg_test(code: &str) -> bool {
+        let mut rest = code;
+        while let Some(pos) = rest.find("#[") {
+            let after = &rest[pos + 2..];
+            let Some(end) = after.find(']') else {
+                break;
+            };
+            let attr = &after[..end];
+            if let Some(cfg_pos) = attr.find("cfg") {
+                let tail = &attr[cfg_pos + 3..];
+                if let Some(open) = tail.find('(') {
+                    let inner = &tail[open + 1..];
+                    let mut cleaned = String::with_capacity(inner.len());
+                    let mut s = inner;
+                    while let Some(np) = s.find("not(") {
+                        cleaned.push_str(&s[..np]);
+                        if let Some(close) = s[np + 4..].find(')') {
+                            s = &s[np + 4 + close + 1..];
+                        } else {
+                            s = "";
+                            break;
+                        }
+                    }
+                    cleaned.push_str(s);
+                    let has_test_word = cleaned
+                        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                        .any(|tok| tok == "test");
+                    if has_test_word {
+                        return true;
+                    }
+                }
+            }
+            rest = &after[end + 1..];
+        }
+        false
+    }
+
+    fn has_forbidden_call(code: &str) -> Option<&'static str> {
+        let compact: String = code.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        for (pat, label) in [
+            (".unwrap(", ".unwrap()"),
+            (".unwrap_err(", ".unwrap_err()"),
+            (".unwrap_unchecked(", ".unwrap_unchecked()"),
+            (".expect(", ".expect()"),
+        ] {
+            if compact.contains(pat) {
+                return Some(label);
+            }
+        }
+        None
+    }
+
+    fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_rs_files(&path, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("rs")
+                && path.file_name().and_then(|s| s.to_str()) != Some("tests.rs")
+            {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Ratchet preventing new `.unwrap()` / `.expect()` / `lock().unwrap()` calls in
+    /// production code across ALL platforms and custom types (including `LocalResult::unwrap()`
+    /// and `#[cfg(windows)]` code not compiled on Linux by Clippy).
+    #[test]
+    fn no_production_unwrap_or_expect_ratchet() {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        collect_rs_files(&manifest_dir.join("src"), &mut files);
+        let build_rs = manifest_dir.join("build.rs");
+        if build_rs.is_file() {
+            files.push(build_rs);
+        }
+        files.sort();
+
+        let mut violations = Vec::new();
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("read source file");
+            let mut pending_cfg_test = false;
+            let mut cfg_test_depth: Option<i32> = None;
+            let mut brace_depth = 0i32;
+
+            for (lineno, code) in strip_comments_and_strings(&text) {
+                let trimmed = code.trim();
+                if is_positive_cfg_test(&code) {
+                    pending_cfg_test = true;
+                    if let Some(after_attr) = trimmed.rsplit(']').next().map(str::trim) {
+                        if !after_attr.is_empty() {
+                            if after_attr.contains('{') {
+                                cfg_test_depth = Some(brace_depth);
+                                pending_cfg_test = false;
+                            } else if after_attr.contains(';') || after_attr.ends_with(',') {
+                                pending_cfg_test = false;
+                            }
+                        }
+                    }
+                    brace_depth +=
+                        code.matches('{').count() as i32 - code.matches('}').count() as i32;
+                    if cfg_test_depth.is_some_and(|d| brace_depth <= d) {
+                        cfg_test_depth = None;
+                    }
+                    continue;
+                }
+
+                let mut single_line_test_item = false;
+                if cfg_test_depth.is_none() && pending_cfg_test {
+                    if trimmed.is_empty() || trimmed.starts_with("#[") {
+                        // wait for the annotated item
+                    } else if trimmed.contains('{') {
+                        cfg_test_depth = Some(brace_depth);
+                        pending_cfg_test = false;
+                    } else if trimmed.contains(';') || trimmed.ends_with(',') {
+                        single_line_test_item = true;
+                        pending_cfg_test = false;
+                    }
+                }
+
+                let in_test = cfg_test_depth.is_some() || single_line_test_item;
+                if !in_test {
+                    if let Some(kind) = has_forbidden_call(&code) {
+                        let rel = path.strip_prefix(&manifest_dir).unwrap_or(&path);
+                        violations.push(format!(
+                            "{}:{lineno} uses {kind}: {trimmed}",
+                            rel.display()
+                        ));
+                    }
+                }
+
+                brace_depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
+                if cfg_test_depth.is_some_and(|d| brace_depth <= d) {
+                    cfg_test_depth = None;
+                }
+            }
+        }
+
+        assert!(
+            violations.is_empty(),
+            "Found forbidden production unwrap/expect calls:\n{}",
+            violations.join("\n")
+        );
+    }
 }
