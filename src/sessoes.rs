@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate};
 use chrono_tz::Tz;
-use regex::Regex;
 use serde_json::{json, Value};
 
 use crate::base::{self, agora, arredondar, hhmm, iso, numero, texto, Erro, Mapa, Res};
@@ -25,28 +24,56 @@ pub const SILENCIO: f64 = 45.0;
 #[cfg(target_os = "linux")]
 const SOM_FIM: &str = "/usr/share/sounds/freedesktop/stereo/complete.oga";
 
+fn parse_minutos_str(valor: &str) -> Option<i64> {
+    let s = valor.trim();
+    if s.is_empty() || !s.is_ascii() {
+        return None;
+    }
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 {
+        return None;
+    }
+    let first: i64 = s[..i].parse().ok()?;
+    let rest = s[i..].trim_start();
+    if rest.is_empty()
+        || rest.eq_ignore_ascii_case("m")
+        || rest.eq_ignore_ascii_case("min")
+    {
+        return Some(first);
+    }
+    let after_h = rest.strip_prefix('h').or_else(|| rest.strip_prefix('H'))?;
+    let after_h = after_h.trim_start();
+    let base_mins = first.checked_mul(60)?;
+    if after_h.is_empty() {
+        return Some(base_mins);
+    }
+    let m_bytes = after_h.as_bytes();
+    let mut j = 0;
+    while j < m_bytes.len() && m_bytes[j].is_ascii_digit() {
+        j += 1;
+    }
+    if j == 0 {
+        return None;
+    }
+    let extra: i64 = after_h[..j].parse().ok()?;
+    let tail = after_h[j..].trim_start();
+    if tail.is_empty()
+        || tail.eq_ignore_ascii_case("m")
+        || tail.eq_ignore_ascii_case("min")
+    {
+        base_mins.checked_add(extra)
+    } else {
+        None
+    }
+}
+
 /// Parses free minutes or hours: 60, 60m, 1h, 1h30, 1h30m.
 pub fn ler_minutos(valor: &str) -> Res<i64> {
-    let valor = valor.trim().to_lowercase();
-    let simples = Regex::new(r"^([0-9]+)\s*(?:m|min)?$").unwrap();
-    let horas = Regex::new(r"^([0-9]+)\s*h(?:\s*([0-9]+)\s*(?:m|min)?)?$").unwrap();
-    let parte = |m: Option<regex::Match>| -> Option<i64> {
-        match m {
-            Some(m) => m.as_str().parse().ok(),
-            None => Some(0),
-        }
-    };
-    let minutos = if let Some(c) = simples.captures(&valor) {
-        parte(c.get(1))
-    } else if let Some(c) = horas.captures(&valor) {
-        match (parte(c.get(1)), parte(c.get(2))) {
-            (Some(h), Some(m)) => h.checked_mul(60).and_then(|h| h.checked_add(m)),
-            _ => None,
-        }
-    } else {
-        Some(0)
-    };
-    match minutos {
+    match parse_minutos_str(valor) {
         Some(m) if (1..=1440).contains(&m) => Ok(m),
         _ => Err(Erro::valor("Use 1 to 1440 min: 60, 1h, or 1h30.")),
     }
@@ -884,12 +911,17 @@ impl Loja {
     }
 
     pub fn anexos(&self) -> std::collections::HashMap<String, Mapa> {
-        let mut juntos: std::collections::HashMap<String, Mapa> = Default::default();
         let Ok(conteudo) = std::fs::read_to_string(self.anexos_caminho()) else {
-            return juntos;
+            return std::collections::HashMap::new();
         };
+        let mut juntos: std::collections::HashMap<String, Mapa> =
+            std::collections::HashMap::with_capacity(conteudo.len() / 100);
         for linha in conteudo.lines() {
-            let Ok(Value::Object(mut item)) = serde_json::from_str::<Value>(linha) else {
+            let trimmed = linha.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(Value::Object(mut item)) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
             let Some(Value::String(id)) = item.shift_remove("id") else {
@@ -905,9 +937,13 @@ impl Loja {
             return Vec::new();
         };
         let extra = self.anexos();
-        let mut itens = Vec::new();
+        let mut itens = Vec::with_capacity(conteudo.len() / 160);
         for linha in conteudo.lines() {
-            let Ok(Value::Object(mut d)) = serde_json::from_str::<Value>(linha) else {
+            let trimmed = linha.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(Value::Object(mut d)) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
             let Some(inicio) = d
@@ -923,14 +959,26 @@ impl Loja {
             ) else {
                 continue;
             };
-            d.insert("focado_s".into(), json!(focado));
-            d.insert("planejado_s".into(), json!(planejado));
-            if let Some(anexo) = d
-                .get("id")
-                .and_then(Value::as_str)
-                .and_then(|i| extra.get(i))
-            {
-                d.extend(anexo.clone());
+            if let Some(slot) = d.get_mut("focado_s") {
+                if slot.as_i64() != Some(focado) {
+                    *slot = json!(focado);
+                }
+            }
+            if let Some(slot) = d.get_mut("planejado_s") {
+                if slot.as_i64() != Some(planejado) {
+                    *slot = json!(planejado);
+                }
+            }
+            if !extra.is_empty() {
+                if let Some(anexo) = d
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(|i| extra.get(i))
+                {
+                    for (k, v) in anexo {
+                        d.insert(k.clone(), v.clone());
+                    }
+                }
             }
             itens.push(Item { d, inicio });
         }

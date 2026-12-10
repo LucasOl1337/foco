@@ -116,7 +116,7 @@ pub fn local(epoch: f64) -> DateTime<Tz> {
     Sao_Paulo
         .timestamp_opt(segundos as i64, nanos.min(999_999_999))
         .single()
-        .unwrap_or_else(|| Sao_Paulo.timestamp_opt(0, 0).unwrap())
+        .unwrap_or_else(|| DateTime::UNIX_EPOCH.with_timezone(&Sao_Paulo))
 }
 
 pub fn agora_local() -> DateTime<Tz> {

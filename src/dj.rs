@@ -6,11 +6,10 @@
 //! OpenAI-compatible endpoint. Whenever offline or daily quota is reached (HTTP 429),
 //! falls back deterministically to the local Weight Engine so playback never breaks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use regex::Regex;
 use serde_json::{json, Value};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
@@ -359,28 +358,53 @@ fn cortar(texto: &str, limite: usize) -> String {
     texto.chars().take(limite).collect()
 }
 
+const PESOS_BASE_ARR: [i64; 9] = [28, 20, 17, 14, 9, 5, 4, 2, 1];
+
+/// Mode weights in `CRITERIOS` order:
+/// `[emocao, voz, estrutura, dinamica, identidade, batida, timbre, estilo, genero]`.
+fn pesos_do_modo_arr(modo: &str) -> [i64; 9] {
+    match modo {
+        "imersao_espacial" => [28, 2, 15, 16, 9, 5, 22, 2, 1],
+        "foco_eletronico" => [24, 4, 16, 14, 8, 14, 16, 3, 1],
+        "rock_groove" => [26, 18, 17, 18, 6, 6, 6, 2, 1],
+        "cinematico" => [30, 8, 18, 20, 8, 4, 10, 1, 1],
+        "arrancada_hinos" => [28, 20, 16, 18, 6, 6, 4, 1, 1],
+        "pop_vocal" => [28, 27, 16, 9, 8, 5, 5, 1, 1],
+        _ => PESOS_BASE_ARR,
+    }
+}
+
 /// Ensures the 9 criteria are integers >= 0 summing to exactly 100.
 pub fn normalizar(cru: Option<&Value>, reserva: &Mapa) -> Mapa {
-    let valores: Vec<f64> = CRITERIOS
-        .iter()
-        .map(
-            |chave| match cru.and_then(Value::as_object).and_then(|m| m.get(*chave)) {
-                Some(Value::Number(n)) if n.as_f64().is_some_and(|v| v >= 0.0) => {
-                    n.as_f64().unwrap()
-                }
+    let cru_obj = cru.and_then(Value::as_object);
+    let mut valores = [0.0f64; 9];
+    let mut total = 0.0f64;
+    for (i, &chave) in CRITERIOS.iter().enumerate() {
+        let v = match cru_obj.and_then(|m| m.get(chave)) {
+            Some(Value::Number(n)) => match n.as_f64() {
+                Some(v) if v >= 0.0 => v,
                 _ => peso(reserva, chave),
             },
-        )
-        .collect();
-    let total: f64 = valores.iter().sum();
+            _ => peso(reserva, chave),
+        };
+        valores[i] = v;
+        total += v;
+    }
     if total <= 0.0 {
         return pesos_base();
     }
-    let escalados: Vec<f64> = valores.iter().map(|v| v * 100.0 / total).collect();
-    let mut inteiros: Vec<i64> = escalados.iter().map(|v| v.trunc() as i64).collect();
-    let falta = 100 - inteiros.iter().sum::<i64>();
+    let inv = 100.0 / total;
+    let mut escalados = [0.0f64; 9];
+    let mut inteiros = [0i64; 9];
+    let mut soma = 0i64;
+    for i in 0..9 {
+        escalados[i] = valores[i] * inv;
+        inteiros[i] = escalados[i].trunc() as i64;
+        soma += inteiros[i];
+    }
+    let falta = 100 - soma;
     if falta > 0 {
-        let mut ordem: Vec<usize> = (0..CRITERIOS.len()).collect();
+        let mut ordem: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
         ordem.sort_by(|a, b| {
             let (fa, fb) = (
                 escalados[*a] - inteiros[*a] as f64,
@@ -388,70 +412,83 @@ pub fn normalizar(cru: Option<&Value>, reserva: &Mapa) -> Mapa {
             );
             fb.total_cmp(&fa).then(valores[*b].total_cmp(&valores[*a]))
         });
-        for indice in ordem.into_iter().take(falta as usize) {
+        for &indice in ordem.iter().take(falta as usize) {
             inteiros[indice] += 1;
         }
     }
-    CRITERIOS
-        .iter()
-        .zip(inteiros)
-        .map(|(c, v)| (c.to_string(), json!(v)))
-        .collect()
+    let mut out = Mapa::with_capacity(9);
+    for (c, v) in CRITERIOS.iter().zip(inteiros) {
+        out.insert((*c).to_string(), json!(v));
+    }
+    out
 }
 
 /// Enforces anti-overfitting bounds `[PESO_MIN, PESO_MAX]` while preserving exact sum = 100.
 pub fn normalizar_com_limites(valores: &[f64; 9]) -> Mapa {
-    let clamped: Vec<f64> = valores
-        .iter()
-        .map(|v| v.clamp(PESO_MIN as f64, PESO_MAX as f64))
-        .collect();
-    let total: f64 = clamped.iter().sum();
-    let scaled: Vec<f64> = if total > 0.0 {
-        clamped.iter().map(|v| v * 100.0 / total).collect()
-    } else {
-        vec![100.0 / 9.0; 9]
-    };
-    let mut ints: Vec<i64> = scaled
-        .iter()
-        .map(|v| (v.round() as i64).clamp(PESO_MIN, PESO_MAX))
-        .collect();
-    let mut diff = 100 - ints.iter().sum::<i64>();
+    let mut clamped = [0.0f64; 9];
+    let mut total = 0.0f64;
+    for i in 0..9 {
+        let v = valores[i].clamp(PESO_MIN as f64, PESO_MAX as f64);
+        clamped[i] = v;
+        total += v;
+    }
+    let mut scaled = [100.0 / 9.0; 9];
+    if total > 0.0 {
+        let inv = 100.0 / total;
+        for i in 0..9 {
+            scaled[i] = clamped[i] * inv;
+        }
+    }
+    let mut ints = [0i64; 9];
+    let mut sum = 0i64;
+    for i in 0..9 {
+        let v = (scaled[i].round() as i64).clamp(PESO_MIN, PESO_MAX);
+        ints[i] = v;
+        sum += v;
+    }
+    let mut diff = 100 - sum;
     let mut guard = 0;
     while diff != 0 && guard < 200 {
         guard += 1;
         if diff > 0 {
-            if let Some((idx, _)) = ints
-                .iter()
-                .enumerate()
-                .filter(|(_, v)| **v < PESO_MAX)
-                .max_by(|(i, _), (j, _)| {
-                    (scaled[*i] - ints[*i] as f64).total_cmp(&(scaled[*j] - ints[*j] as f64))
-                })
-            {
+            let mut best: Option<(usize, f64)> = None;
+            for i in 0..9 {
+                if ints[i] < PESO_MAX {
+                    let rem = scaled[i] - ints[i] as f64;
+                    if best.is_none_or(|(_, brem)| rem.total_cmp(&brem).is_ge()) {
+                        best = Some((i, rem));
+                    }
+                }
+            }
+            if let Some((idx, _)) = best {
                 ints[idx] += 1;
                 diff -= 1;
             } else {
                 break;
             }
-        } else if let Some((idx, _)) = ints
-            .iter()
-            .enumerate()
-            .filter(|(_, v)| **v > PESO_MIN)
-            .min_by(|(i, _), (j, _)| {
-                (scaled[*i] - ints[*i] as f64).total_cmp(&(scaled[*j] - ints[*j] as f64))
-            })
-        {
-            ints[idx] -= 1;
-            diff += 1;
         } else {
-            break;
+            let mut best: Option<(usize, f64)> = None;
+            for i in 0..9 {
+                if ints[i] > PESO_MIN {
+                    let rem = scaled[i] - ints[i] as f64;
+                    if best.is_none_or(|(_, brem)| rem.total_cmp(&brem).is_lt()) {
+                        best = Some((i, rem));
+                    }
+                }
+            }
+            if let Some((idx, _)) = best {
+                ints[idx] -= 1;
+                diff += 1;
+            } else {
+                break;
+            }
         }
     }
-    CRITERIOS
-        .iter()
-        .zip(ints)
-        .map(|(c, v)| (c.to_string(), json!(v)))
-        .collect()
+    let mut out = Mapa::with_capacity(9);
+    for (c, v) in CRITERIOS.iter().zip(ints) {
+        out.insert((*c).to_string(), json!(v));
+    }
+    out
 }
 
 /// Applies bounded weight deltas (from Taste Curator) keeping sum = 100 and `[1, 40]` bounds.
@@ -473,18 +510,13 @@ pub fn aplicar_deltas(atual: &Mapa, deltas: &Mapa) -> Mapa {
 /// Pulls weights gently toward or away from the track's listening mode signature without overfitting.
 pub fn recalibrar_pesos(atual: &Mapa, faixa: &Faixa, aprovado: bool) -> Mapa {
     let modo = modo_da_faixa(faixa);
-    let modos = pesos_por_modo();
-    let alvo = modos
-        .get(modo)
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_else(pesos_base);
+    let alvo = pesos_do_modo_arr(modo);
     let fator = if aprovado { 0.15 } else { -0.12 };
     let limite = if aprovado { 4.0 } else { 3.0 };
     let mut valores = [0.0f64; 9];
     for (i, c) in CRITERIOS.iter().enumerate() {
         let cur = peso(atual, c);
-        let target = peso(&alvo, c);
+        let target = alvo[i] as f64;
         let step = ((target - cur) * fator).clamp(-limite, limite);
         valores[i] = (cur + step).clamp(PESO_MIN as f64, PESO_MAX as f64);
     }
@@ -514,33 +546,98 @@ pub fn pesos_em_resumo(pesos: &Mapa, quantos: usize) -> String {
         .join(" · ")
 }
 
-pub fn modo_da_faixa(faixa: &Faixa) -> &'static str {
-    let categoria = faixa.categoria.to_lowercase();
-    let estilo = faixa.estilo.as_deref().unwrap_or("").to_lowercase();
-    match categoria.as_str() {
-        "league" | "anthems" | "metal" => "arrancada_hinos",
-        "pop" | "dark pop" | "r&b" => "pop_vocal",
-        "naruto" | "cinematic" | "soundtrack" | "orchestral" => "cinematico",
-        "meditação" | "meditation" | "sleep" => "imersao_espacial",
-        "ambient"
-            if estilo.contains("épico") || estilo.contains("epico") || estilo.contains("epic") =>
-        {
-            "cinematico"
-        }
-        "ambient" | "instrumental" | "spatial" => "imersao_espacial",
-        "eletrônica" | "electronic" | "synthwave" | "techno" | "house" | "lo-fi" | "lofi" => {
-            "foco_eletronico"
-        }
-        "rock"
-            if ["blues", "desert", "stoner", "groove"]
-                .iter()
-                .any(|k| estilo.contains(k)) =>
-        {
-            "rock_groove"
-        }
-        "rock" => "arrancada_hinos",
-        _ => "foco_eletronico",
+fn contains_ascii_ci(hay: &str, needle_lower: &[u8]) -> bool {
+    let h = hay.as_bytes();
+    if needle_lower.is_empty() || h.len() < needle_lower.len() {
+        return false;
     }
+    let first_lo = needle_lower[0];
+    let first_hi = first_lo.to_ascii_uppercase();
+    for i in 0..=h.len() - needle_lower.len() {
+        let b = h[i];
+        if (b == first_lo || b == first_hi)
+            && h[i..i + needle_lower.len()].eq_ignore_ascii_case(needle_lower)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn modo_da_faixa(faixa: &Faixa) -> &'static str {
+    let cat = faixa.categoria.as_str();
+    let estilo = faixa.estilo.as_deref().unwrap_or("");
+    if cat.eq_ignore_ascii_case("league")
+        || cat.eq_ignore_ascii_case("anthems")
+        || cat.eq_ignore_ascii_case("metal")
+    {
+        return "arrancada_hinos";
+    }
+    if cat.eq_ignore_ascii_case("pop")
+        || cat.eq_ignore_ascii_case("dark pop")
+        || cat.eq_ignore_ascii_case("r&b")
+    {
+        return "pop_vocal";
+    }
+    if cat.eq_ignore_ascii_case("naruto")
+        || cat.eq_ignore_ascii_case("cinematic")
+        || cat.eq_ignore_ascii_case("soundtrack")
+        || cat.eq_ignore_ascii_case("orchestral")
+    {
+        return "cinematico";
+    }
+    if cat.eq_ignore_ascii_case("meditation")
+        || cat.eq_ignore_ascii_case("sleep")
+        || cat == "Meditação"
+        || cat == "meditação"
+    {
+        return "imersao_espacial";
+    }
+    if cat.eq_ignore_ascii_case("ambient") {
+        let has_epic = contains_ascii_ci(estilo, b"epic")
+            || estilo.contains("épico")
+            || estilo.contains("Épico")
+            || (!estilo.is_ascii() && estilo.to_lowercase().contains("épico"));
+        return if has_epic {
+            "cinematico"
+        } else {
+            "imersao_espacial"
+        };
+    }
+    if cat.eq_ignore_ascii_case("instrumental") || cat.eq_ignore_ascii_case("spatial") {
+        return "imersao_espacial";
+    }
+    if cat.eq_ignore_ascii_case("electronic")
+        || cat.eq_ignore_ascii_case("synthwave")
+        || cat.eq_ignore_ascii_case("techno")
+        || cat.eq_ignore_ascii_case("house")
+        || cat.eq_ignore_ascii_case("lo-fi")
+        || cat.eq_ignore_ascii_case("lofi")
+        || cat == "Eletrônica"
+        || cat == "eletrônica"
+    {
+        return "foco_eletronico";
+    }
+    if cat.eq_ignore_ascii_case("rock") {
+        if contains_ascii_ci(estilo, b"blues")
+            || contains_ascii_ci(estilo, b"desert")
+            || contains_ascii_ci(estilo, b"stoner")
+            || contains_ascii_ci(estilo, b"groove")
+        {
+            return "rock_groove";
+        }
+        return "arrancada_hinos";
+    }
+    if !cat.is_ascii() {
+        let lower = cat.to_lowercase();
+        if lower == "meditação" {
+            return "imersao_espacial";
+        }
+        if lower == "eletrônica" {
+            return "foco_eletronico";
+        }
+    }
+    "foco_eletronico"
 }
 
 pub fn inferir(texto: &str, modo_atual: &str) -> (&'static str, &'static str) {
@@ -623,14 +720,12 @@ pub fn carregar_perfil(raiz: &Path) -> (Mapa, Mapa, String) {
     let mut resumo: Vec<String> = Vec::new();
 
     if let Ok(texto) = std::fs::read_to_string(raiz.join("perfil-musical.md")) {
-        let linha_de_peso =
-            Regex::new(r"^\|\s*([^|]+?)\s*\|\s*\d+\s*\|\s*\*\*(\d+)\*\*\s*\|").unwrap();
         let mut lidos = Mapa::new();
         for linha in texto.lines() {
-            let Some(c) = linha_de_peso.captures(linha) else {
+            let Some((rotulo, valor)) = parse_linha_de_peso(linha) else {
                 continue;
             };
-            let chave = match c[1].trim().to_lowercase().as_str() {
+            let chave = match rotulo.to_lowercase().as_str() {
                 "emoção" | "emocao" | "emotion" => "emocao",
                 "voz" | "vocals" => "voz",
                 "estrutura" | "structure" => "estrutura",
@@ -642,9 +737,7 @@ pub fn carregar_perfil(raiz: &Path) -> (Mapa, Mapa, String) {
                 "gênero" | "genero" | "genre" => "genero",
                 _ => continue,
             };
-            if let Ok(valor) = c[2].parse::<i64>() {
-                lidos.insert(chave.into(), json!(valor));
-            }
+            lidos.insert(chave.into(), json!(valor));
         }
         if lidos.len() >= 5 {
             base = normalizar(Some(&Value::Object(lidos)), &pesos_base());
@@ -758,77 +851,136 @@ pub struct Criterio<'a> {
     pub duracao: &'a str,
 }
 
-pub fn pontuar(faixa: &Faixa, c: &Criterio) -> f64 {
-    let modo = modo_da_faixa(faixa);
-    let longa = faixa.duracao.trunc() >= FAIXA_LONGA;
-    let aprovada = c.aprovadas.contains(&faixa.nome);
-    let p = |chave: &str| peso(c.pesos, chave);
+struct PrecomputedScores {
+    criterio_vocal: f64,
+    criterio_textura: f64,
+    criterio_outro: f64,
+    modo_energetico: bool,
+    modo_espacial: bool,
+}
 
-    let do_modo = afinidade(c.modo, modo);
-
-    let vocal = (p("voz") + p("emocao") + p("estrutura")) / 100.0;
-    let textura = (p("timbre") + p("batida")) / 100.0;
-    let mut dos_criterios = if ["arrancada_hinos", "pop_vocal"].contains(&modo) {
-        0.55 + 0.45 * (vocal * 1.45).min(1.0)
-    } else if ["imersao_espacial", "foco_eletronico"].contains(&modo) {
-        0.50 + 0.50 * ((textura + p("emocao") / 100.0) * 1.5).min(1.0)
-    } else {
-        0.65 + 0.35 * ((p("dinamica") + p("emocao")) / 50.0).min(1.0)
-    };
-    if aprovada {
-        dos_criterios = (dos_criterios + 0.16).min(1.0);
+impl PrecomputedScores {
+    fn from_criterio(c: &Criterio) -> Self {
+        let p = |chave: &str| peso(c.pesos, chave);
+        let emocao = p("emocao");
+        let vocal = (p("voz") + emocao + p("estrutura")) / 100.0;
+        let textura = (p("timbre") + p("batida")) / 100.0;
+        Self {
+            criterio_vocal: 0.55 + 0.45 * (vocal * 1.45).min(1.0),
+            criterio_textura: 0.50 + 0.50 * ((textura + emocao / 100.0) * 1.5).min(1.0),
+            criterio_outro: 0.65 + 0.35 * ((p("dinamica") + emocao) / 50.0).min(1.0),
+            modo_energetico: matches!(c.modo, "arrancada_hinos" | "rock_groove" | "pop_vocal"),
+            modo_espacial: c.modo == "imersao_espacial",
+        }
     }
 
-    let medida = c
-        .medicoes
-        .iter()
-        .find(|(nome, _)| *nome == faixa.nome)
-        .map(|(_, m)| m);
-    let acustica = match medida {
-        Some(m) if ["arrancada_hinos", "rock_groove", "pop_vocal"].contains(&c.modo) => {
-            let dinamica = (m.dinamica / 14.0).clamp(0.35, 1.0);
-            let medios = (m.medios / 50.0).clamp(0.45, 1.0);
-            let valor = 0.55 * dinamica + 0.45 * medios;
-            if faixa.categoria == "League" {
-                valor.max(0.78)
-            } else {
-                valor
+    fn pontuar(
+        &self,
+        faixa: &Faixa,
+        c: &Criterio,
+        medida: Option<&Medicao>,
+        posicao_recente: Option<usize>,
+    ) -> f64 {
+        let modo = modo_da_faixa(faixa);
+        let longa = faixa.duracao.trunc() >= FAIXA_LONGA;
+        let aprovada = !c.aprovadas.is_empty() && c.aprovadas.contains(&faixa.nome);
+
+        let do_modo = afinidade(c.modo, modo);
+
+        let mut dos_criterios = match modo {
+            "arrancada_hinos" | "pop_vocal" => self.criterio_vocal,
+            "imersao_espacial" | "foco_eletronico" => self.criterio_textura,
+            _ => self.criterio_outro,
+        };
+        if aprovada {
+            dos_criterios = (dos_criterios + 0.16).min(1.0);
+        }
+
+        let acustica = match medida {
+            Some(m) if self.modo_energetico => {
+                let dinamica = (m.dinamica / 14.0).clamp(0.35, 1.0);
+                let medios = (m.medios / 50.0).clamp(0.45, 1.0);
+                let valor = 0.55 * dinamica + 0.45 * medios;
+                if faixa.categoria == "League" {
+                    valor.max(0.78)
+                } else {
+                    valor
+                }
             }
-        }
-        Some(m) if c.modo == "imersao_espacial" => {
-            0.55 + 0.45 * ((m.graves - 20.0) / 70.0).clamp(0.0, 1.0)
-        }
-        Some(m) => 0.65 + 0.35 * (m.dinamica / 16.0).min(1.0),
-        None if aprovada => 0.72,
-        None => 0.62,
-    };
+            Some(m) if self.modo_espacial => {
+                0.55 + 0.45 * ((m.graves - 20.0) / 70.0).clamp(0.0, 1.0)
+            }
+            Some(m) => 0.65 + 0.35 * (m.dinamica / 16.0).min(1.0),
+            None if aprovada => 0.72,
+            None => 0.62,
+        };
 
-    let da_duracao = match (c.duracao, longa) {
-        ("longa", true) | ("normal", false) => 1.0,
-        ("longa", false) => 0.35,
-        ("normal", true) => 0.25,
-        _ => 0.85,
-    };
+        let da_duracao = match (c.duracao, longa) {
+            ("longa", true) | ("normal", false) => 1.0,
+            ("longa", false) => 0.35,
+            ("normal", true) => 0.25,
+            _ => 0.85,
+        };
 
-    let novidade = match c.recentes.iter().position(|n| *n == faixa.nome) {
-        Some(posicao) => (0.10 + posicao as f64 * 0.12).min(0.85),
-        None => 1.0,
-    };
+        let novidade = match posicao_recente {
+            Some(posicao) => (0.10 + posicao as f64 * 0.12).min(0.85),
+            None => 1.0,
+        };
 
-    let partes = [do_modo, dos_criterios, acustica, da_duracao, novidade];
-    let total: f64 = PESOS_DE_FILA
-        .iter()
-        .zip(partes)
-        .map(|((_, peso), parte)| *peso as f64 * parte)
-        .sum();
-    uma_casa(total)
+        let total = PESOS_DE_FILA[0].1 as f64 * do_modo
+            + PESOS_DE_FILA[1].1 as f64 * dos_criterios
+            + PESOS_DE_FILA[2].1 as f64 * acustica
+            + PESOS_DE_FILA[3].1 as f64 * da_duracao
+            + PESOS_DE_FILA[4].1 as f64 * novidade;
+        uma_casa(total)
+    }
 }
 
 pub fn classificar(faixas: &[Faixa], c: &Criterio) -> Vec<(f64, Faixa)> {
-    let mut ordenadas: Vec<(f64, Faixa)> =
-        faixas.iter().map(|f| (pontuar(f, c), f.clone())).collect();
-    ordenadas.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.nome.cmp(&b.1.nome)));
-    ordenadas
+    let pre = PrecomputedScores::from_criterio(c);
+    let med_map: HashMap<&str, &Medicao> = if c.medicoes.is_empty() {
+        HashMap::new()
+    } else {
+        let mut m = HashMap::with_capacity(c.medicoes.len());
+        for (nome, med) in c.medicoes {
+            m.entry(nome.as_str()).or_insert(med);
+        }
+        m
+    };
+    let rec_map: HashMap<&str, usize> = if c.recentes.len() <= 8 {
+        HashMap::new()
+    } else {
+        let mut m = HashMap::with_capacity(c.recentes.len());
+        for (pos, nome) in c.recentes.iter().enumerate() {
+            m.entry(nome.as_str()).or_insert(pos);
+        }
+        m
+    };
+    let mut scored: Vec<(f64, usize)> = Vec::with_capacity(faixas.len());
+    for (idx, f) in faixas.iter().enumerate() {
+        let medida = if med_map.is_empty() {
+            None
+        } else {
+            med_map.get(f.nome.as_str()).copied()
+        };
+        let pos_recente = if c.recentes.is_empty() {
+            None
+        } else if rec_map.is_empty() {
+            c.recentes.iter().position(|n| *n == f.nome)
+        } else {
+            rec_map.get(f.nome.as_str()).copied()
+        };
+        scored.push((pre.pontuar(f, c, medida, pos_recente), idx));
+    }
+    scored.sort_unstable_by(|a, b| {
+        b.0.total_cmp(&a.0)
+            .then_with(|| faixas[a.1].nome.cmp(&faixas[b.1].nome))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    scored
+        .into_iter()
+        .map(|(score, idx)| (score, faixas[idx].clone()))
+        .collect()
 }
 
 // ------------------------------------------------------------ Gateway & Self-Hosted HTTP
@@ -928,15 +1080,91 @@ pub fn chamar_openai_compativel(
     }
 }
 
+fn parse_linha_de_peso(linha: &str) -> Option<(&str, i64)> {
+    let rest = linha.strip_prefix('|')?;
+    let mut cols = rest.split('|');
+    let rotulo = cols.next()?.trim();
+    if rotulo.is_empty() {
+        return None;
+    }
+    let rank = cols.next()?.trim();
+    if rank.is_empty() || !rank.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let peso_col = cols.next()?.trim();
+    // Require a closing '|' after the 3rd column.
+    cols.next()?;
+    let inner = peso_col.strip_prefix("**")?.strip_suffix("**")?;
+    if inner.is_empty() || !inner.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let valor = inner.parse::<i64>().ok()?;
+    Some((rotulo, valor))
+}
+
+fn find_closing_fence(haystack: &str, fence_len: usize) -> Option<usize> {
+    let bytes = haystack.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let rel = haystack[i..].find("```")?;
+        let pos = i + rel;
+        let mut run = 3;
+        while pos + run < bytes.len() && bytes[pos + run] == b'`' {
+            run += 1;
+        }
+        if run >= fence_len {
+            return Some(pos);
+        }
+        i = pos + run;
+    }
+    None
+}
+
+fn extrair_bloco_cercado(texto: &str) -> Option<&str> {
+    let bytes = texto.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let Some(rel) = texto[i..].find("```") else {
+            break;
+        };
+        let open = i + rel;
+        let mut fence_len = 3;
+        while open + fence_len < bytes.len() && bytes[open + fence_len] == b'`' {
+            fence_len += 1;
+        }
+        let after_open = open + fence_len;
+        let mut rest = &texto[after_open..];
+        if rest.len() >= 4 && rest.as_bytes()[..4].eq_ignore_ascii_case(b"json") {
+            let after_tag = &rest[4..];
+            if after_tag.is_empty()
+                || after_tag.starts_with('{')
+                || after_tag.starts_with(char::is_whitespace)
+            {
+                rest = after_tag;
+            }
+        }
+        let trimmed_start = rest.trim_start();
+        if trimmed_start.starts_with('{') {
+            if let Some(close) = find_closing_fence(trimmed_start, fence_len) {
+                let candidate = trimmed_start[..close].trim_end();
+                if candidate.ends_with('}') {
+                    return Some(candidate);
+                }
+            }
+        }
+        i = after_open;
+    }
+    None
+}
+
 pub fn extrair_objeto(cru: &str) -> Option<Mapa> {
     let texto = cru.trim();
     if texto.is_empty() {
         return None;
     }
-    let mut candidatos: Vec<&str> = Vec::new();
-    let cerca = Regex::new(r"(?s)```(?:json)?\s*(\{.*?\})\s*```").unwrap();
-    if let Some(c) = cerca.captures(texto) {
-        candidatos.push(c.get(1).unwrap().as_str());
+    let mut candidatos: Vec<&str> = Vec::with_capacity(3);
+    if let Some(c) = extrair_bloco_cercado(texto) {
+        candidatos.push(c);
     }
     candidatos.push(texto);
     if let (Some(inicio), Some(fim)) = (texto.find('{'), texto.rfind('}')) {
@@ -962,6 +1190,29 @@ pub struct Contexto {
     pub lang: String,
 }
 
+fn eq_case_insensitive(a: &str, b: &str) -> bool {
+    let (ab, bb) = (a.as_bytes(), b.as_bytes());
+    let min_len = ab.len().min(bb.len());
+    let mut i = 0;
+    while i < min_len {
+        let x = ab[i];
+        let y = bb[i];
+        if x == y {
+            i += 1;
+            continue;
+        }
+        if x < 0x80 && y < 0x80 {
+            if !x.eq_ignore_ascii_case(&y) {
+                return false;
+            }
+            i += 1;
+            continue;
+        }
+        return a.to_lowercase() == b.to_lowercase();
+    }
+    ab.len() == bb.len()
+}
+
 pub fn resolver_playlist(
     pedidos: &[Value],
     ativas: &[Faixa],
@@ -969,26 +1220,56 @@ pub fn resolver_playlist(
     minimo: usize,
     completar_ate: usize,
 ) -> Vec<String> {
-    let mut resolvidos: Vec<String> = Vec::new();
+    let use_hash = pedidos.len() >= 32 && ativas.len() >= 64;
+    let exact: HashMap<&str, &str> = if use_hash {
+        let mut m = HashMap::with_capacity(ativas.len());
+        for f in ativas {
+            m.entry(f.nome.as_str()).or_insert(f.nome.as_str());
+        }
+        m
+    } else {
+        HashMap::new()
+    };
+    let mut lower: Option<HashMap<String, &str>> = None;
+    let mut seen: HashSet<&str> = HashSet::with_capacity(completar_ate.max(pedidos.len()));
+    let mut resolvidos: Vec<String> = Vec::with_capacity(completar_ate.max(pedidos.len()));
     for cru in pedidos {
         let Some(limpo) = cru.as_str().map(str::trim) else {
             continue;
         };
-        let achado = ativas.iter().find(|f| f.nome == limpo).or_else(|| {
+        let achado = if use_hash {
+            exact.get(limpo).copied().or_else(|| {
+                let map = lower.get_or_insert_with(|| {
+                    let mut m = HashMap::with_capacity(ativas.len());
+                    // Forward insert overwrites duplicates, matching `.rev().find(...)`.
+                    for f in ativas {
+                        m.insert(f.nome.to_lowercase(), f.nome.as_str());
+                    }
+                    m
+                });
+                map.get(&limpo.to_lowercase()).copied()
+            })
+        } else {
             ativas
                 .iter()
-                .rev()
-                .find(|f| f.nome.to_lowercase() == limpo.to_lowercase())
-        });
-        if let Some(faixa) = achado {
-            if !resolvidos.contains(&faixa.nome) {
-                resolvidos.push(faixa.nome.clone());
+                .find(|f| f.nome == limpo)
+                .or_else(|| {
+                    ativas
+                        .iter()
+                        .rev()
+                        .find(|f| eq_case_insensitive(&f.nome, limpo))
+                })
+                .map(|f| f.nome.as_str())
+        };
+        if let Some(nome) = achado {
+            if seen.insert(nome) {
+                resolvidos.push(nome.to_string());
             }
         }
     }
     if resolvidos.len() < minimo {
         for (_, faixa) in classificadas {
-            if !resolvidos.contains(&faixa.nome) {
+            if seen.insert(faixa.nome.as_str()) {
                 resolvidos.push(faixa.nome.clone());
             }
             if resolvidos.len() >= completar_ate {
@@ -2042,5 +2323,322 @@ pub mod testes {
             dj.perguntar("pula a musica", &ativas, &BTreeSet::new(), &ctx()),
             Some(Evento::Controle(Controle::Faixa(1)))
         );
+    }
+
+    #[test]
+    #[ignore = "micro-benchmark; run with cargo test --release bench_foco_ -- --ignored --nocapture"]
+    fn bench_foco_weight_engine_library_and_render() {
+        use std::time::Instant;
+
+        fn percentiles_ms(mut samples: Vec<f64>) -> (f64, f64) {
+            samples.sort_by(|a, b| a.total_cmp(b));
+            let p50 = samples[samples.len() / 2];
+            let p95 = samples[((samples.len() as f64 * 0.95) as usize).min(samples.len() - 1)];
+            (p50, p95)
+        }
+
+        // 1. Build realistic 1,000-track library + 500 acoustic measurements + 200 approved + 20 recent.
+        let cats = [
+            ("League", ""),
+            ("Rock", "Blues Groove"),
+            ("Rock", "Anthem"),
+            ("Electronic", "Synthwave"),
+            ("Ambient", "Spatial"),
+            ("Ambient", "Epic"),
+            ("Cinematic", "Orchestral"),
+            ("Dark Pop", "Night"),
+            ("Meditação", "Zen"),
+            ("Lo-Fi", "Chill"),
+        ];
+        const TRACKS: usize = 1000;
+        let tracks: Vec<Faixa> = (0..TRACKS)
+            .map(|i| {
+                let (cat, sub) = cats[i % cats.len()];
+                Faixa {
+                    nome: format!("Focus Track #{i:04} — {cat}"),
+                    url: format!("https://example.invalid/watch?v=track{i:04}&expire=1900000000"),
+                    inicio: 0.0,
+                    duracao: if i % 7 == 0 { 1800.0 } else { 210.0 + (i % 120) as f64 },
+                    categoria: cat.into(),
+                    estilo: if sub.is_empty() { None } else { Some(sub.into()) },
+                    artista: format!("Artist {}", i % 40),
+                    teste: i % 10 == 0,
+                }
+            })
+            .collect();
+        let medicoes: Vec<(String, Medicao)> = (0..500)
+            .map(|i| {
+                (
+                    tracks[i * 2].nome.clone(),
+                    Medicao {
+                        graves: 35.0 + (i % 40) as f64,
+                        medios: 30.0 + (i % 30) as f64,
+                        agudos: 15.0 + (i % 20) as f64,
+                        dinamica: 8.0 + (i % 10) as f64,
+                        bpm: 90 + (i % 60) as i64,
+                    },
+                )
+            })
+            .collect();
+        let aprovadas: BTreeSet<String> = (0..200).map(|i| tracks[i * 5].nome.clone()).collect();
+        let recentes: Vec<String> = (0..20).map(|i| tracks[i * 13].nome.clone()).collect();
+        let pesos = pesos_base();
+        let crit = Criterio {
+            modo: "foco_eletronico",
+            pesos: &pesos,
+            aprovadas: &aprovadas,
+            medicoes: &medicoes,
+            recentes: &recentes,
+            duracao: "normal",
+        };
+
+        // Bench A: dj::classificar over 1,000 tracks + 500 medicoes
+        for _ in 0..5 {
+            std::hint::black_box(classificar(&tracks, &crit));
+        }
+        let mut classificar_times = Vec::with_capacity(60);
+        for _ in 0..60 {
+            let t0 = Instant::now();
+            let ranked = classificar(std::hint::black_box(&tracks), std::hint::black_box(&crit));
+            classificar_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(ranked.len());
+        }
+        let (cl_p50, cl_p95) = percentiles_ms(classificar_times);
+        let ranked_ref = classificar(&tracks, &crit);
+
+        // Bench B: dj::recalibrar_pesos (2,000 adaptive updates)
+        let mut recal_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let mut cur = pesos_neutros();
+            let t0 = Instant::now();
+            for i in 0..2_000 {
+                cur = recalibrar_pesos(&cur, &tracks[i % TRACKS], i % 2 == 0);
+            }
+            recal_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(cur.len());
+        }
+        let (rc_p50, rc_p95) = percentiles_ms(recal_times);
+
+        // Bench C: dj::resolver_playlist (20 requested names vs 1,000 tracks, 100x)
+        let pedidos: Vec<Value> = (0..20)
+            .map(|i| {
+                if i % 2 == 0 {
+                    json!(tracks[(i * 47) % TRACKS].nome.to_lowercase())
+                } else {
+                    json!(tracks[(i * 31) % TRACKS].nome)
+                }
+            })
+            .collect();
+        let mut resolve_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..100 {
+                let res = resolver_playlist(
+                    std::hint::black_box(&pedidos),
+                    std::hint::black_box(&tracks),
+                    std::hint::black_box(&ranked_ref),
+                    4,
+                    6,
+                );
+                acc += res.len();
+            }
+            resolve_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (rp_p50, rp_p95) = percentiles_ms(resolve_times);
+
+        // Bench D: dj::extrair_objeto + carregar_perfil (profile & LLM JSON parsing)
+        let llm_reply = "Here is your DJ mix:\n```json\n{\"reply\":\"Deep flow\",\"mood\":\"deep flow\",\"mode\":\"foco_eletronico\",\"playlist\":[\"Focus Track #0000 — League\"]}\n```\n";
+        let mut extrair_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..500 {
+                if let Some(obj) = extrair_objeto(std::hint::black_box(llm_reply)) {
+                    acc += obj.len();
+                }
+            }
+            extrair_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (ex_p50, ex_p95) = percentiles_ms(extrair_times);
+
+        let raiz_perfil = pasta_de_teste("bench-perfil");
+        std::fs::write(
+            raiz_perfil.join("perfil-musical.md"),
+            "# Musical Profile\nDeep focus profile.\n\n\
+             | Criterion | Rank | Weight |\n\
+             | --- | --- | --- |\n\
+             | Emotion | 1 | **28** |\n\
+             | Vocals | 2 | **20** |\n\
+             | Structure | 3 | **17** |\n\
+             | Dynamics | 4 | **14** |\n\
+             | Identity | 5 | **9** |\n\
+             | Beat | 6 | **5** |\n\
+             | Timbre | 7 | **4** |\n\
+             | Style | 8 | **2** |\n\
+             | Genre | 9 | **1** |\n",
+        )
+        .unwrap();
+        let mut perfil_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..100 {
+                let (b, m, s) = carregar_perfil(std::hint::black_box(&raiz_perfil));
+                acc += b.len() + m.len() + s.len();
+            }
+            perfil_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (pf_p50, pf_p95) = percentiles_ms(perfil_times);
+
+        // Bench E: app::grupos_de_musica over 1,000 tracks + 500 saved order entries (50x)
+        let ordem_salva: Vec<String> = (0..500).map(|i| tracks[i * 2].nome.clone()).collect();
+        let excluidas: BTreeSet<String> = (0..50).map(|i| tracks[i * 17].nome.clone()).collect();
+        let mut grupos_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for _ in 0..50 {
+                let g = crate::app::grupos_de_musica(
+                    std::hint::black_box(&tracks),
+                    std::hint::black_box(&excluidas),
+                    std::hint::black_box(&ordem_salva),
+                    std::hint::black_box(&aprovadas),
+                );
+                acc += g.len();
+            }
+            grupos_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (gr_p50, gr_p95) = percentiles_ms(grupos_times);
+
+        // Bench F: Loja::historico + progresso::painel over 1,000 history lines + 200 attachments
+        let raiz_hist = pasta_de_teste("bench-hist");
+        let mut hist_buf = String::with_capacity(200_000);
+        let mut anex_buf = String::with_capacity(30_000);
+        for i in 0..1_000usize {
+            let day = 1 + (i % 28);
+            let hour = 8 + (i % 12);
+            let sid = format!("202611{day:02}-{hour:02}0000-{i:04x}");
+            let proj = format!("Project-{}", i % 12);
+            hist_buf.push_str(&format!(
+                "{{\"id\":\"{sid}\",\"projeto\":\"{proj}\",\"motivo\":\"Task {i}\",\"inicio\":\"2026-11-{day:02}T{hour:02}:00:00-03:00\",\"focado_s\":1500,\"planejado_s\":1500,\"status\":\"concluida\"}}\n"
+            ));
+            if i % 5 == 0 {
+                anex_buf.push_str(&format!(
+                    "{{\"id\":\"{sid}\",\"resultado\":\"sim\",\"commits\":2,\"amostrado_s\":1400,\"distracao_s\":120}}\n"
+                ));
+            }
+        }
+        std::fs::write(raiz_hist.join("historico.jsonl"), &hist_buf).unwrap();
+        std::fs::write(raiz_hist.join("anexos.jsonl"), &anex_buf).unwrap();
+        let loja = crate::sessoes::Loja::em(&raiz_hist);
+        let ref_dt = base::de_iso("2026-11-28T20:00:00-03:00");
+        let mut hist_times = Vec::with_capacity(30);
+        for _ in 0..30 {
+            let t0 = Instant::now();
+            let itens = loja.historico();
+            let p = crate::progresso::painel(std::hint::black_box(&itens), ref_dt);
+            hist_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(p.semana_s + p.sequencia);
+        }
+        let (hi_p50, hi_p95) = percentiles_ms(hist_times);
+
+        // Bench G: projetos::slug + sessoes::ler_minutos (2,000 calls each)
+        let slug_inputs = [
+            "NexSales V2 · Clínica Santa Marina",
+            "RamDog — Process Manager",
+            "  Foco & Audio DJ 2026!  ",
+            "sfr-resgate-digital",
+        ];
+        let min_inputs = ["25", "45m", "90min", "1h", "1h30", "2h 15m", "invalid"];
+        let mut parse_times = Vec::with_capacity(50);
+        for _ in 0..50 {
+            let t0 = Instant::now();
+            let mut acc = 0usize;
+            for i in 0..2_000 {
+                acc += crate::projetos::slug(std::hint::black_box(slug_inputs[i % 4])).len();
+                acc += crate::sessoes::ler_minutos(std::hint::black_box(min_inputs[i % 7]))
+                    .unwrap_or(0) as usize;
+            }
+            parse_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+            std::hint::black_box(acc);
+        }
+        let (pa_p50, pa_p95) = percentiles_ms(parse_times);
+
+        // Bench H: tela::Quadro framebuffer render (160x50 × 60 frames)
+        let mut quadro = crate::tela::Quadro::novo(50, 160);
+        let mut render_times = Vec::with_capacity(40);
+        for _ in 0..40 {
+            let t0 = Instant::now();
+            for frame in 0..60 {
+                quadro.limpar(50, 160);
+                quadro.caixa(1, 2, 100, 46, true, crate::tela::PANEL);
+                quadro.caixa(1, 104, 54, 46, false, crate::tela::PANEL);
+                for y in 3..45 {
+                    quadro.texto(
+                        y,
+                        4,
+                        "Focus Track #0042 — Electronic · Synthwave [03:45]",
+                        crate::tela::tinta(crate::tela::FG).sobre(crate::tela::PANEL),
+                        Some(94),
+                    );
+                }
+                quadro.link(
+                    44,
+                    4,
+                    "https://foco.symbiose.si/?ref=foco",
+                    "https://foco.symbiose.si/?ref=foco",
+                    crate::tela::tinta(crate::tela::ACCENT).sobre(crate::tela::PANEL),
+                    Some(90),
+                );
+                std::hint::black_box((quadro.h, frame));
+            }
+            render_times.push(t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        let (rn_p50, rn_p95) = percentiles_ms(render_times);
+
+        println!("BENCH_FOCO classificar_1000x500med p50={cl_p50:.3}ms p95={cl_p95:.3}ms");
+        println!("BENCH_FOCO recalibrar_pesos_2000x p50={rc_p50:.3}ms p95={rc_p95:.3}ms");
+        println!("BENCH_FOCO resolver_playlist_100x p50={rp_p50:.3}ms p95={rp_p95:.3}ms");
+        println!("BENCH_FOCO extrair_objeto_500x p50={ex_p50:.3}ms p95={ex_p95:.3}ms");
+        println!("BENCH_FOCO carregar_perfil_100x p50={pf_p50:.3}ms p95={pf_p95:.3}ms");
+        println!("BENCH_FOCO grupos_de_musica_1000x50 p50={gr_p50:.3}ms p95={gr_p95:.3}ms");
+        println!("BENCH_FOCO historico_painel_1000 p50={hi_p50:.3}ms p95={hi_p95:.3}ms");
+        println!("BENCH_FOCO slug_and_ler_minutos_2000x p50={pa_p50:.3}ms p95={pa_p95:.3}ms");
+        println!("BENCH_FOCO quadro_render_160x50_60f p50={rn_p50:.3}ms p95={rn_p95:.3}ms");
+    }
+
+    #[test]
+    fn extrair_bloco_cercado_aceita_4_crases_e_json_case_insensitive_sem_fallback() {
+        // Case-insensitive ```JSON preceded by prose and a non-JSON block containing braces
+        // (so the `{..}` fallback in `extrair_objeto` would fail if fence parsing missed).
+        let upper = "Nota {lixo antes}\n```text\n{not json}\n```\n```JSON\n{\"mode\":\"cinematico\",\"n\":2}\n```\nFim {lixo depois}";
+        assert_eq!(
+            extrair_bloco_cercado(upper),
+            Some("{\"mode\":\"cinematico\",\"n\":2}")
+        );
+        let obj = extrair_objeto(upper).expect("must extract ```JSON fence without fallback");
+        assert_eq!(base::texto(&obj, "mode"), "cinematico");
+
+        // 4-backtick fence containing inner 3-backtick sequence inside JSON string + surrounding braces.
+        let four_ticks = "Antes {ignorar}\n````json\n{\"note\":\"use ``` aqui\",\"ok\":true}\n````\nDepois {ignorar}";
+        assert_eq!(
+            extrair_bloco_cercado(four_ticks),
+            Some("{\"note\":\"use ``` aqui\",\"ok\":true}")
+        );
+        let obj4 = extrair_objeto(four_ticks).expect("must extract 4-backtick fence without fallback");
+        assert_eq!(base::texto(&obj4, "note"), "use ``` aqui");
+
+        // 5-backtick mixed-case fence.
+        let five_ticks = "`````Json\n{\"k\":5}\n`````";
+        assert_eq!(extrair_bloco_cercado(five_ticks), Some("{\"k\":5}"));
+
+        // 4-backtick fence must NOT close on a 3-backtick sequence.
+        let unclosed_four = "````json\n{\"k\":4}\n```";
+        assert_eq!(extrair_bloco_cercado(unclosed_four), None);
     }
 }

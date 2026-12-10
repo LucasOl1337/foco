@@ -4,7 +4,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -336,6 +335,32 @@ impl Baixadas {
     }
 }
 
+fn extrair_expire(link: &str) -> Option<i64> {
+    let bytes = link.as_bytes();
+    let needle = b"expire";
+    if bytes.len() < 9 {
+        return None;
+    }
+    for i in 0..=bytes.len() - 9 {
+        if matches!(bytes[i], b'?' | b'&' | b'/')
+            && &bytes[i + 1..i + 7] == needle
+            && matches!(bytes[i + 7], b'=' | b'/')
+        {
+            let start = i + 8;
+            let mut end = start;
+            while end < bytes.len() && bytes[end].is_ascii_digit() {
+                end += 1;
+            }
+            if end > start {
+                if let Ok(ts) = link[start..end].parse::<i64>() {
+                    return Some(ts);
+                }
+            }
+        }
+    }
+    None
+}
+
 // ---------------------------------------------------------------- links
 
 pub struct Links {
@@ -413,7 +438,6 @@ impl Links {
     }
 
     pub fn consultar(&mut self) {
-        let validade = Regex::new(r"[?&/]expire[=/](\d+)").unwrap();
         let mut seguem = Vec::new();
         for (url, mut filho) in std::mem::take(&mut self.rodando) {
             let codigo = match filho.try_wait() {
@@ -436,10 +460,8 @@ impl Links {
                 .map(str::trim)
                 .unwrap_or("");
             if codigo == Some(0) && !link.is_empty() {
-                let vence = validade
-                    .captures(link)
-                    .and_then(|c| c[1].parse::<i64>().ok())
-                    .unwrap_or(base::agora() as i64 + 3 * 3600);
+                let vence =
+                    extrair_expire(link).unwrap_or(base::agora() as i64 + 3 * 3600);
                 self.conhecidos
                     .insert(url, json!({"link": link, "ate": vence, "checked": true}));
                 self.salvar();
@@ -650,14 +672,18 @@ impl Tocador {
         };
         let arquivo = self.baixadas.arquivo(&faixa.url);
         self.local = arquivo.is_some() || !faixa.remota();
-        let mpv = self.programas.mpv();
-        if mpv.is_none() || (!self.local && self.programas.ytdlp().is_none()) {
+        let Some(mpv) = self.programas.mpv() else {
             self.estado = Estado::Erro;
             self.erro = if self.local {
                 "Install mpv to play music.".into()
             } else {
                 "Install mpv and yt-dlp to stream online.".into()
             };
+            return;
+        };
+        if !self.local && self.programas.ytdlp().is_none() {
+            self.estado = Estado::Erro;
+            self.erro = "Install mpv and yt-dlp to stream online.".into();
             return;
         }
         self.posicao = posicao.unwrap_or(if do_link { faixa.inicio } else { 0.0 });
@@ -668,7 +694,7 @@ impl Tocador {
             self.erro = "Could not open audio player IPC.".into();
             return;
         };
-        let mut comando = Command::new(mpv.unwrap());
+        let mut comando = Command::new(mpv);
         comando
             .args([
                 "--no-config",
@@ -1234,5 +1260,28 @@ pub mod testes {
         )
         .unwrap_err();
         assert!(err.contains("not found"), "{err}");
+    }
+
+    #[test]
+    fn extrair_expire_edge_cases() {
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/audio?foo=1&expire=1760000000&bar=2"),
+            Some(1_760_000_000)
+        );
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/audio?expire=1760000123"),
+            Some(1_760_000_123)
+        );
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/v/expire/1760000999/stream.opus"),
+            Some(1_760_000_999)
+        );
+        assert_eq!(extrair_expire("https://cdn.example.com/noexpire=123"), None);
+        assert_eq!(extrair_expire("https://cdn.example.com/?expire=abc"), None);
+        assert_eq!(
+            extrair_expire("https://cdn.example.com/?expire=99999999999999999999999"),
+            None
+        );
+        assert_eq!(extrair_expire("https://cdn.example.com/"), None);
     }
 }

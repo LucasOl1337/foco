@@ -1,5 +1,6 @@
 //! Progress telemetry (strictly local): window samples, git commits, panel, and optional daily summary.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -271,16 +272,21 @@ fn acumular<K: PartialEq>(lista: &mut Vec<(K, i64)>, chave: K, valor: i64) {
     }
 }
 
+fn acumular_str(lista: &mut Vec<(String, i64)>, chave: &str, valor: i64) {
+    match lista.iter_mut().find(|(c, _)| c == chave) {
+        Some((_, soma)) => *soma += valor,
+        None => lista.push((chave.to_string(), valor)),
+    }
+}
+
 pub fn painel(itens: &[Item], quando: Option<DateTime<Tz>>) -> Painel {
     let hoje = quando.unwrap_or_else(base::agora_local).date_naive();
     let semana = hoje - Duration::days(6);
     let mut p = Painel::default();
-    let mut dias: Vec<NaiveDate> = Vec::new();
+    let mut dias: HashSet<NaiveDate> = HashSet::with_capacity(64);
     for item in itens {
         let dia = item.dia();
-        if !dias.contains(&dia) {
-            dias.push(dia);
-        }
+        dias.insert(dia);
         if dia == hoje {
             p.hoje_s += item.focado();
             p.hoje_n += 1;
@@ -288,24 +294,23 @@ pub fn painel(itens: &[Item], quando: Option<DateTime<Tz>>) -> Painel {
         if dia < semana {
             continue;
         }
-        p.semana_s += item.focado();
+        let focado = item.focado();
+        p.semana_s += focado;
         p.semana_n += 1;
         p.planejado_s += item.planejado();
         p.concluidas += (item.texto("status") == "concluida") as i64;
-        if !item.texto("projeto").is_empty() {
-            acumular(
-                &mut p.projetos,
-                item.texto("projeto").to_string(),
-                item.focado(),
-            );
+        let projeto = item.texto("projeto");
+        if !projeto.is_empty() {
+            acumular_str(&mut p.projetos, projeto, focado);
         }
         p.amostrado_s += item.inteiro("amostrado_s");
         p.distracao_s += item.inteiro("distracao_s");
         p.commits += item.inteiro("commits");
-        if !item.texto("resultado").is_empty() {
-            acumular(&mut p.resultados, item.texto("resultado").to_string(), 1);
+        let resultado = item.texto("resultado");
+        if !resultado.is_empty() {
+            acumular_str(&mut p.resultados, resultado, 1);
         }
-        acumular(&mut p.horas, item.inicio.hour(), item.focado());
+        acumular(&mut p.horas, item.inicio.hour(), focado);
     }
     p.projetos.sort_by_key(|(_, soma)| -soma);
     let mut dia = if dias.contains(&hoje) {
@@ -328,18 +333,28 @@ pub fn painel(itens: &[Item], quando: Option<DateTime<Tz>>) -> Painel {
 }
 
 pub fn caber(partes: &[String], separador: &str, largura: Option<usize>) -> String {
-    let mut mantidas: Vec<&str> = Vec::new();
-    for parte in partes {
-        if let Some(largura) = largura {
-            let mut tentativa = mantidas.clone();
-            tentativa.push(parte);
-            if !mantidas.is_empty() && tentativa.join(separador).chars().count() > largura {
+    let sep_len = separador.chars().count();
+    let mut out = String::new();
+    let mut used = 0usize;
+    for (count, parte) in partes.iter().enumerate() {
+        let part_len = parte.chars().count();
+        let next_len = if count == 0 {
+            part_len
+        } else {
+            used + sep_len + part_len
+        };
+        if let Some(lim) = largura {
+            if count > 0 && next_len > lim {
                 break;
             }
         }
-        mantidas.push(parte);
+        if count > 0 {
+            out.push_str(separador);
+        }
+        out.push_str(parte);
+        used = next_len;
     }
-    mantidas.join(separador)
+    out
 }
 
 pub fn linhas_do_painel(p: &Painel, largura: Option<usize>, com_projetos: bool) -> Vec<String> {
@@ -514,9 +529,9 @@ pub fn pedido_do_resumo(loja: &Loja, dia: NaiveDate) -> String {
         }
         sprints.push(base::json_linha(&Value::Object(linha)));
     }
-    let fim_do_dia = Sao_Paulo
-        .from_local_datetime(&dia.and_hms_opt(23, 59, 59).unwrap())
-        .earliest();
+    let fim_do_dia = dia
+        .and_hms_opt(23, 59, 59)
+        .and_then(|dt| Sao_Paulo.from_local_datetime(&dt).earliest());
     let p = painel(&itens, fim_do_dia);
     let pares = |lista: &[(String, i64)]| -> Value {
         Value::Array(lista.iter().map(|(n, v)| json!([n, v])).collect())
