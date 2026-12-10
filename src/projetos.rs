@@ -6,22 +6,33 @@
 
 use std::path::PathBuf;
 
-use regex::Regex;
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::base::{self, Mapa};
 
 pub fn slug(nome: &str) -> String {
-    let simples: String = nome
-        .nfkd()
-        .filter(char::is_ascii)
-        .collect::<String>()
-        .to_lowercase();
-    let limpo = Regex::new("[^a-z0-9]+").unwrap().replace_all(&simples, "-");
-    match limpo.trim_matches('-') {
-        "" => "projeto".to_string(),
-        outro => outro.to_string(),
+    let mut out = String::with_capacity(nome.len());
+    let mut pending_dash = false;
+    for c in nome.nfkd() {
+        if !c.is_ascii() {
+            continue;
+        }
+        let b = (c as u8).to_ascii_lowercase();
+        if b.is_ascii_lowercase() || b.is_ascii_digit() {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            out.push(b as char);
+        } else if !out.is_empty() {
+            pending_dash = true;
+        }
+    }
+    if out.is_empty() {
+        "projeto".to_string()
+    } else {
+        out
     }
 }
 

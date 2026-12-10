@@ -10,7 +10,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use regex::Regex;
 use serde_json::{json, Value};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
@@ -365,9 +364,10 @@ pub fn normalizar(cru: Option<&Value>, reserva: &Mapa) -> Mapa {
         .iter()
         .map(
             |chave| match cru.and_then(Value::as_object).and_then(|m| m.get(*chave)) {
-                Some(Value::Number(n)) if n.as_f64().is_some_and(|v| v >= 0.0) => {
-                    n.as_f64().unwrap()
-                }
+                Some(Value::Number(n)) => match n.as_f64() {
+                    Some(v) if v >= 0.0 => v,
+                    _ => peso(reserva, chave),
+                },
                 _ => peso(reserva, chave),
             },
         )
@@ -623,14 +623,12 @@ pub fn carregar_perfil(raiz: &Path) -> (Mapa, Mapa, String) {
     let mut resumo: Vec<String> = Vec::new();
 
     if let Ok(texto) = std::fs::read_to_string(raiz.join("perfil-musical.md")) {
-        let linha_de_peso =
-            Regex::new(r"^\|\s*([^|]+?)\s*\|\s*\d+\s*\|\s*\*\*(\d+)\*\*\s*\|").unwrap();
         let mut lidos = Mapa::new();
         for linha in texto.lines() {
-            let Some(c) = linha_de_peso.captures(linha) else {
+            let Some((rotulo, valor)) = parse_linha_de_peso(linha) else {
                 continue;
             };
-            let chave = match c[1].trim().to_lowercase().as_str() {
+            let chave = match rotulo.to_lowercase().as_str() {
                 "emoção" | "emocao" | "emotion" => "emocao",
                 "voz" | "vocals" => "voz",
                 "estrutura" | "structure" => "estrutura",
@@ -642,9 +640,7 @@ pub fn carregar_perfil(raiz: &Path) -> (Mapa, Mapa, String) {
                 "gênero" | "genero" | "genre" => "genero",
                 _ => continue,
             };
-            if let Ok(valor) = c[2].parse::<i64>() {
-                lidos.insert(chave.into(), json!(valor));
-            }
+            lidos.insert(chave.into(), json!(valor));
         }
         if lidos.len() >= 5 {
             base = normalizar(Some(&Value::Object(lidos)), &pesos_base());
@@ -928,15 +924,57 @@ pub fn chamar_openai_compativel(
     }
 }
 
+fn parse_linha_de_peso(linha: &str) -> Option<(&str, i64)> {
+    let rest = linha.strip_prefix('|')?;
+    let mut cols = rest.split('|');
+    let rotulo = cols.next()?.trim();
+    if rotulo.is_empty() {
+        return None;
+    }
+    let rank = cols.next()?.trim();
+    if rank.is_empty() || !rank.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let peso_col = cols.next()?.trim();
+    // Require a closing '|' after the 3rd column.
+    cols.next()?;
+    let inner = peso_col.strip_prefix("**")?.strip_suffix("**")?;
+    if inner.is_empty() || !inner.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let valor = inner.parse::<i64>().ok()?;
+    Some((rotulo, valor))
+}
+
+fn extrair_bloco_cercado(texto: &str) -> Option<&str> {
+    let mut cursor = texto;
+    while let Some(open) = cursor.find("```") {
+        let mut rest = &cursor[open + 3..];
+        if let Some(after_json) = rest.strip_prefix("json") {
+            rest = after_json;
+        }
+        let trimmed_start = rest.trim_start();
+        if trimmed_start.starts_with('{') {
+            if let Some(close) = trimmed_start.find("```") {
+                let candidate = trimmed_start[..close].trim_end();
+                if candidate.ends_with('}') {
+                    return Some(candidate);
+                }
+            }
+        }
+        cursor = &cursor[open + 3..];
+    }
+    None
+}
+
 pub fn extrair_objeto(cru: &str) -> Option<Mapa> {
     let texto = cru.trim();
     if texto.is_empty() {
         return None;
     }
-    let mut candidatos: Vec<&str> = Vec::new();
-    let cerca = Regex::new(r"(?s)```(?:json)?\s*(\{.*?\})\s*```").unwrap();
-    if let Some(c) = cerca.captures(texto) {
-        candidatos.push(c.get(1).unwrap().as_str());
+    let mut candidatos: Vec<&str> = Vec::with_capacity(3);
+    if let Some(c) = extrair_bloco_cercado(texto) {
+        candidatos.push(c);
     }
     candidatos.push(texto);
     if let (Some(inicio), Some(fim)) = (texto.find('{'), texto.rfind('}')) {

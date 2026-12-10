@@ -514,9 +514,9 @@ pub fn pedido_do_resumo(loja: &Loja, dia: NaiveDate) -> String {
         }
         sprints.push(base::json_linha(&Value::Object(linha)));
     }
-    let fim_do_dia = Sao_Paulo
-        .from_local_datetime(&dia.and_hms_opt(23, 59, 59).unwrap())
-        .earliest();
+    let fim_do_dia = dia
+        .and_hms_opt(23, 59, 59)
+        .and_then(|dt| Sao_Paulo.from_local_datetime(&dt).earliest());
     let p = painel(&itens, fim_do_dia);
     let pares = |lista: &[(String, i64)]| -> Value {
         Value::Array(lista.iter().map(|(n, v)| json!([n, v])).collect())

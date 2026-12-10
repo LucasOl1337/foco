@@ -234,12 +234,9 @@ pub fn quebrar(
         if !linhas.is_empty() && pedacos.last().is_some_and(branco) {
             pedacos.pop();
         }
-        while let Some(pedaco) = pedacos.last() {
-            if usado + pedaco.len() > largura {
-                break;
-            }
+        while let Some(pedaco) = pedacos.pop_if(|p| usado + p.len() <= largura) {
             usado += pedaco.len();
-            linha.push(pedacos.pop().unwrap());
+            linha.push(pedaco);
         }
         if let Some(pedaco) = pedacos.pop_if(|p| p.len() > largura) {
             let sobra = (largura - usado).max(1);
@@ -258,8 +255,8 @@ pub fn quebrar(
             }
             usado = linha.iter().map(Vec::len).sum();
         }
-        if linha.last().is_some_and(branco) {
-            usado -= linha.pop().unwrap().len();
+        if let Some(ultimo) = linha.pop_if(|p| branco(p)) {
+            usado -= ultimo.len();
         }
         if linha.is_empty() {
             continue;
