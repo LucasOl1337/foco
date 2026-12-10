@@ -1,6 +1,7 @@
 //! In-memory cell framebuffer and cross-platform terminal renderer with OSC-8 hyperlink support.
 
 use std::io::Write;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crossterm::event::{
@@ -19,7 +20,11 @@ pub const ACCENT: u8 = 115;
 pub const ACTIVE: u8 = 237;
 pub const WARNING: u8 = 216;
 
+#[inline]
 pub fn largura(c: char) -> usize {
+    if (' '..='~').contains(&c) {
+        return 1;
+    }
     match c.width() {
         Some(0) => 0,
         Some(2) => 2,
@@ -82,9 +87,46 @@ impl Tinta {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Celula {
-    texto: String,
+    /// Base glyph (`'\0'` marks the trailing half of a 2-column wide character).
+    ch: char,
+    /// Rare combining marks attached to `ch`.
+    extra: Option<Box<str>>,
     tinta: Tinta,
-    link: Option<String>,
+    link: Option<Arc<str>>,
+}
+
+impl Celula {
+    #[inline]
+    fn vazia(tinta: Tinta) -> Self {
+        Self {
+            ch: ' ',
+            extra: None,
+            tinta,
+            link: None,
+        }
+    }
+
+    #[inline]
+    fn reset(&mut self, ch: char, tinta: Tinta) {
+        self.ch = ch;
+        self.tinta = tinta;
+        if self.extra.is_some() {
+            self.extra = None;
+        }
+        if self.link.is_some() {
+            self.link = None;
+        }
+    }
+
+    #[inline]
+    fn append_combining(&mut self, c: char) {
+        let mut s = match self.extra.take() {
+            Some(prev) => prev.into_string(),
+            None => String::with_capacity(4),
+        };
+        s.push(c);
+        self.extra = Some(s.into_boxed_str());
+    }
 }
 
 pub struct Quadro {
@@ -107,13 +149,16 @@ impl Quadro {
     pub fn limpar(&mut self, h: i64, w: i64) {
         self.h = h.max(0);
         self.w = w.max(0);
-        let vazia = Celula {
-            texto: " ".into(),
-            tinta: tinta(FG),
-            link: None,
-        };
-        self.celulas.clear();
-        self.celulas.resize((self.h * self.w) as usize, vazia);
+        let total = (self.h * self.w) as usize;
+        let cor = tinta(FG);
+        if self.celulas.len() == total {
+            for cell in &mut self.celulas {
+                cell.reset(' ', cor);
+            }
+        } else {
+            self.celulas.clear();
+            self.celulas.resize(total, Celula::vazia(cor));
+        }
     }
 
     fn escrever(
@@ -132,7 +177,7 @@ impl Quadro {
         let mut coluna = x;
         let inicio = (y * self.w) as usize;
         let mut usado = 0;
-        let link_owned = link.map(String::from);
+        let link_arc: Option<Arc<str>> = link.map(Arc::from);
         for c in valor.chars() {
             let celulas = largura(c);
             if usado + celulas > cabe {
@@ -141,21 +186,33 @@ impl Quadro {
             usado += celulas;
             if celulas == 0 {
                 if coluna > x {
-                    self.celulas[inicio + coluna as usize - 1].texto.push(c);
+                    self.celulas[inicio + coluna as usize - 1].append_combining(c);
                 }
                 continue;
             }
-            self.celulas[inicio + coluna as usize] = Celula {
-                texto: c.to_string(),
-                tinta,
-                link: link_owned.clone(),
-            };
-            if celulas == 2 {
-                self.celulas[inicio + coluna as usize + 1] = Celula {
-                    texto: String::new(),
-                    tinta,
-                    link: link_owned.clone(),
-                };
+            let idx = inicio + coluna as usize;
+            if let Some(ref url) = link_arc {
+                let cell = &mut self.celulas[idx];
+                cell.ch = c;
+                cell.tinta = tinta;
+                if cell.extra.is_some() {
+                    cell.extra = None;
+                }
+                cell.link = Some(Arc::clone(url));
+                if celulas == 2 {
+                    let trail = &mut self.celulas[idx + 1];
+                    trail.ch = '\0';
+                    trail.tinta = tinta;
+                    if trail.extra.is_some() {
+                        trail.extra = None;
+                    }
+                    trail.link = Some(Arc::clone(url));
+                }
+            } else {
+                self.celulas[idx].reset(c, tinta);
+                if celulas == 2 {
+                    self.celulas[idx + 1].reset('\0', tinta);
+                }
             }
             coluna += celulas as i64;
         }
@@ -183,21 +240,46 @@ impl Quadro {
     }
 
     pub fn preencher(&mut self, y: i64, x: i64, largura: i64, altura: i64, bg: u8) {
-        let linha = " ".repeat(largura.max(0) as usize);
-        for i in 0..altura {
-            self.t(y + i, x, &linha, tinta(FG).sobre(bg));
+        if largura <= 0 || altura <= 0 || x < 0 || x >= self.w - 1 {
+            return;
         }
+        let max_cols = (self.w - x - 1).min(largura).max(0) as usize;
+        let cor = tinta(FG).sobre(bg);
+        for i in 0..altura {
+            let row = y + i;
+            if row < 0 || row >= self.h {
+                continue;
+            }
+            let start = (row * self.w + x) as usize;
+            for cell in &mut self.celulas[start..start + max_cols] {
+                cell.reset(' ', cor);
+            }
+        }
+    }
+
+    fn set_char(&mut self, y: i64, x: i64, ch: char, tinta: Tinta) {
+        if y < 0 || y >= self.h || x < 0 || x >= self.w - 1 {
+            return;
+        }
+        let idx = (y * self.w + x) as usize;
+        self.celulas[idx].reset(ch, tinta);
     }
 
     pub fn caixa(&mut self, y: i64, x: i64, largura: i64, altura: i64, ativa: bool, bg: u8) {
         self.preencher(y, x, largura, altura, bg);
         let cor = tinta(if ativa { ACCENT } else { LINE }).sobre(bg);
-        let traco = "─".repeat((largura - 2).max(0) as usize);
-        self.t(y, x, &format!("╭{traco}╮"), cor);
-        self.t(y + altura - 1, x, &format!("╰{traco}╯"), cor);
+        let inner = (largura - 2).max(0);
+        self.set_char(y, x, '╭', cor);
+        self.set_char(y + altura - 1, x, '╰', cor);
+        for dx in 0..inner {
+            self.set_char(y, x + 1 + dx, '─', cor);
+            self.set_char(y + altura - 1, x + 1 + dx, '─', cor);
+        }
+        self.set_char(y, x + 1 + inner, '╮', cor);
+        self.set_char(y + altura - 1, x + 1 + inner, '╯', cor);
         for i in 1..altura - 1 {
-            self.t(y + i, x, "│", cor);
-            self.t(y + i, x + largura - 1, "│", cor);
+            self.set_char(y + i, x, '│', cor);
+            self.set_char(y + i, x + largura - 1, '│', cor);
         }
     }
 
@@ -217,10 +299,16 @@ impl Quadro {
             return String::new();
         }
         let inicio = (y * self.w) as usize;
-        self.celulas[inicio..inicio + self.w as usize]
-            .iter()
-            .map(|c| c.texto.as_str())
-            .collect()
+        let mut out = String::with_capacity(self.w as usize);
+        for c in &self.celulas[inicio..inicio + self.w as usize] {
+            if c.ch != '\0' {
+                out.push(c.ch);
+                if let Some(extra) = &c.extra {
+                    out.push_str(extra);
+                }
+            }
+        }
+        out
     }
 
     #[cfg(test)]
@@ -236,8 +324,9 @@ impl Quadro {
         let mut found = Vec::new();
         for c in &self.celulas {
             if let Some(url) = &c.link {
-                if !found.contains(url) {
-                    found.push(url.clone());
+                let s = url.as_ref();
+                if !found.iter().any(|u: &String| u == s) {
+                    found.push(s.to_string());
                 }
             }
         }
@@ -438,7 +527,7 @@ impl Terminal {
             let mut atual: Option<Tinta> = None;
             let mut link_atual: Option<&str> = None;
             for celula in &linha[..w.saturating_sub(1)] {
-                if celula.texto.is_empty() {
+                if celula.ch == '\0' {
                     continue;
                 }
                 if link_atual != celula.link.as_deref() {
@@ -454,7 +543,10 @@ impl Terminal {
                     self.sgr(&mut saida, celula.tinta);
                     atual = Some(celula.tinta);
                 }
-                saida.push_str(&celula.texto);
+                saida.push(celula.ch);
+                if let Some(extra) = &celula.extra {
+                    saida.push_str(extra);
+                }
             }
             if link_atual.is_some() {
                 saida.push_str("\x1b]8;;\x1b\\");

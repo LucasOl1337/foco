@@ -101,58 +101,67 @@ pub fn grupos_de_musica(
     ordem: &[String],
     aprovadas: &BTreeSet<String>,
 ) -> Grupos {
-    const GENEROS: [&str; 8] = [
-        "League",
-        "Rock",
-        "Naruto",
-        "Eletrônica",
-        "Electronic",
-        "Ambient",
-        "Meditação",
-        "Cinematic",
-    ];
-    let postos: HashMap<&str, usize> = ordem
-        .iter()
-        .enumerate()
-        .map(|(i, nome)| (nome.as_str(), i))
-        .collect();
-    let posto = |faixa: &Faixa| {
-        (
-            postos
-                .get(faixa.nome.as_str())
-                .copied()
-                .unwrap_or(postos.len()),
-            GENEROS
-                .iter()
-                .position(|g| *g == faixa.categoria)
-                .unwrap_or(GENEROS.len()),
-        )
+    let mut postos: HashMap<&str, usize> = HashMap::with_capacity(ordem.len());
+    for (i, nome) in ordem.iter().enumerate() {
+        postos.insert(nome.as_str(), i);
+    }
+    let default_pos = postos.len();
+    let genero_rank = |cat: &str| -> usize {
+        match cat {
+            "League" => 0,
+            "Rock" => 1,
+            "Naruto" => 2,
+            "Eletrônica" => 3,
+            "Electronic" => 4,
+            "Ambient" => 5,
+            "Meditação" => 6,
+            "Cinematic" => 7,
+            _ => 8,
+        }
     };
-    let mut ordenadas: Vec<(usize, &Faixa)> =
-        faixas.iter().enumerate().map(|(i, f)| (i + 1, f)).collect();
-    ordenadas.sort_by_key(|(_, faixa)| posto(faixa));
-    let mut grupos: Grupos = Vec::new();
-    for (indice, faixa) in ordenadas {
-        if faixa.teste && !aprovadas.contains(&faixa.nome) {
+    let mut ordenadas: Vec<(usize, usize, usize)> = Vec::with_capacity(faixas.len());
+    for (i, f) in faixas.iter().enumerate() {
+        if f.teste && (aprovadas.is_empty() || !aprovadas.contains(&f.nome)) {
             continue;
         }
-        let categoria = categoria_da(faixa);
-        let posicao = match grupos.iter().position(|(nome, _)| *nome == categoria) {
-            Some(posicao) => posicao,
+        let pos = if postos.is_empty() {
+            default_pos
+        } else {
+            postos.get(f.nome.as_str()).copied().unwrap_or(default_pos)
+        };
+        ordenadas.push((pos, genero_rank(&f.categoria), i));
+    }
+    ordenadas.sort_unstable_by_key(|&(p, g, i)| (p, g, i));
+
+    let mut grupos: Grupos = Vec::with_capacity(9);
+    for (_, _, raw_i) in ordenadas {
+        let faixa = &faixas[raw_i];
+        let indice = raw_i + 1;
+        let cat_str = if faixa.categoria.is_empty() {
+            "Other"
+        } else {
+            faixa.categoria.as_str()
+        };
+        let posicao = match grupos.iter().position(|(c, _)| c == cat_str) {
+            Some(p) => p,
             None => {
-                grupos.push((categoria, Vec::new()));
+                grupos.push((cat_str.to_string(), Vec::new()));
                 grupos.len() - 1
             }
         };
         let estilos = &mut grupos[posicao].1;
-        let do_estilo = match estilos.iter().position(|(nome, _)| *nome == faixa.estilo) {
-            Some(posicao) => posicao,
+        let estilo_key = faixa.estilo.as_deref();
+        let do_estilo = match estilos
+            .iter()
+            .position(|(e, _)| e.as_deref() == estilo_key)
+        {
+            Some(p) => p,
             None => {
                 estilos.push((faixa.estilo.clone(), Vec::new()));
                 estilos.len() - 1
             }
         };
-        if !excluidas.contains(&faixa.nome) {
+        if excluidas.is_empty() || !excluidas.contains(&faixa.nome) {
             estilos[do_estilo].1.push(indice);
         }
     }

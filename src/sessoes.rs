@@ -911,12 +911,17 @@ impl Loja {
     }
 
     pub fn anexos(&self) -> std::collections::HashMap<String, Mapa> {
-        let mut juntos: std::collections::HashMap<String, Mapa> = Default::default();
         let Ok(conteudo) = std::fs::read_to_string(self.anexos_caminho()) else {
-            return juntos;
+            return std::collections::HashMap::new();
         };
+        let mut juntos: std::collections::HashMap<String, Mapa> =
+            std::collections::HashMap::with_capacity(conteudo.len() / 100);
         for linha in conteudo.lines() {
-            let Ok(Value::Object(mut item)) = serde_json::from_str::<Value>(linha) else {
+            let trimmed = linha.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(Value::Object(mut item)) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
             let Some(Value::String(id)) = item.shift_remove("id") else {
@@ -932,9 +937,13 @@ impl Loja {
             return Vec::new();
         };
         let extra = self.anexos();
-        let mut itens = Vec::new();
+        let mut itens = Vec::with_capacity(conteudo.len() / 160);
         for linha in conteudo.lines() {
-            let Ok(Value::Object(mut d)) = serde_json::from_str::<Value>(linha) else {
+            let trimmed = linha.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let Ok(Value::Object(mut d)) = serde_json::from_str::<Value>(trimmed) else {
                 continue;
             };
             let Some(inicio) = d
@@ -950,14 +959,26 @@ impl Loja {
             ) else {
                 continue;
             };
-            d.insert("focado_s".into(), json!(focado));
-            d.insert("planejado_s".into(), json!(planejado));
-            if let Some(anexo) = d
-                .get("id")
-                .and_then(Value::as_str)
-                .and_then(|i| extra.get(i))
-            {
-                d.extend(anexo.clone());
+            if let Some(slot) = d.get_mut("focado_s") {
+                if slot.as_i64() != Some(focado) {
+                    *slot = json!(focado);
+                }
+            }
+            if let Some(slot) = d.get_mut("planejado_s") {
+                if slot.as_i64() != Some(planejado) {
+                    *slot = json!(planejado);
+                }
+            }
+            if !extra.is_empty() {
+                if let Some(anexo) = d
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(|i| extra.get(i))
+                {
+                    for (k, v) in anexo {
+                        d.insert(k.clone(), v.clone());
+                    }
+                }
             }
             itens.push(Item { d, inicio });
         }
