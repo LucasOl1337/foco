@@ -1186,4 +1186,24 @@ pub mod testes {
         assert_eq!(hist[0].inteiro("commits"), 3);
         assert_eq!(hist[0].texto("resultado"), "sim");
     }
+
+    #[test]
+    fn preserva_campos_de_apps_companheiros_como_combo_em_preferencias() {
+        let raiz = pasta_de_teste("sessoes-interoperabilidade-combo");
+        let loja = Loja::em(&raiz);
+        std::fs::create_dir_all(raiz.join("capas/modos")).unwrap();
+        std::fs::create_dir_all(raiz.join("capas/faixas")).unwrap();
+        std::fs::write(
+            loja.prefs_caminho(),
+            r#"{"musica": "Interstellar Void", "volume": 40, "dj_voz": true, "dj_idioma": "pt"}"#,
+        )
+        .unwrap();
+
+        loja.salvar_prefs(&[("volume", json!(55))]);
+        let prefs = loja.prefs();
+        assert_eq!(prefs["volume"], json!(55));
+        assert_eq!(prefs["musica"], json!("Interstellar Void"));
+        assert_eq!(prefs["dj_voz"], json!(true));
+        assert_eq!(prefs["dj_idioma"], json!("pt"));
+    }
 }

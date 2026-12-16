@@ -1,0 +1,65 @@
+{
+  "product": "Foco",
+  "version": "v1.1.0",
+  "date": "16 DEZ 2026",
+  "brand": "Symbiose",
+  "eyebrow": "Notas da atualização",
+  "sections": [
+    {
+      "category": "novidades",
+      "items": [
+        {
+          "title": "Landing page oficial em foco.symbiose.si",
+          "benefit": "Página técnica em estilo caderno com Weight Engine interativo, vídeo real do TUI, seletor PT/EN e link oficial de apoio.",
+          "area": "Site & TUI"
+        },
+        {
+          "title": "Interoperabilidade nativa com o Combo",
+          "benefit": "Compartilha a Camada Pessoal (~/.local/state/foco) preservando preferências de voz e capas do Combo sem perder o modo isolado.",
+          "area": "Camada Pessoal"
+        }
+      ]
+    },
+    {
+      "category": "melhorias",
+      "items": [
+        {
+          "title": "Weight Engine e TUI mais rápidos",
+          "benefit": "Lookups O(1), arrays em pilha e menos alocações no ranking do DJ, agrupamento da biblioteca e renderização de tela.",
+          "area": "Motor Rust"
+        },
+        {
+          "title": "Binário mais enxuto sem crate regex",
+          "benefit": "Remove a dependência regex e adiciona micro-benchmarks reproduzíveis para acompanhar desempenho em release.",
+          "area": "Build"
+        }
+      ]
+    },
+    {
+      "category": "correcoes",
+      "items": [
+        {
+          "title": "Zero unwrap ou expect em produção",
+          "benefit": "Elimina as 13 chamadas restantes em produção com trava de compilador e teste estático cobrindo toda a árvore src/.",
+          "area": "Confiabilidade"
+        },
+        {
+          "title": "Acentos combinantes e JSON do DJ",
+          "benefit": "Corrige acentos em caracteres largos no terminal e aceita cercas JSON de 4 crases ou caixa variada nas respostas do DJ.",
+          "area": "TUI & DJ"
+        }
+      ]
+    },
+    {
+      "category": "sistemas",
+      "items": [
+        {
+          "title": "Pacote Linux x86_64 e prova de versão",
+          "benefit": "Publica tarball Linux x86_64 com SHA-256 no GitHub Releases e expõe /version.json em foco.symbiose.si.",
+          "area": "Release"
+        }
+      ]
+    }
+  ],
+  "footer": "Notas completas: https://github.com/LucasOl1337/foco/releases/tag/v1.1.0"
+}

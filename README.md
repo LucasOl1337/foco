@@ -24,8 +24,8 @@ Foco keeps one focus sprint on disk while pairing it with a headless music playe
   The `foco` binary makes **zero** background network requests on startup, during sprints, or on exit. Network access happens only when you explicitly invoke the DJ, Taste Curator, `yt-dlp`, or `foco lang install`.
 - **On-Demand i18n Language Packs**
   English is built into the binary. Install any of the **10 most spoken languages** (`zh`, `hi`, `es`, `fr`, `ar`, `bn`, `pt`, `ru`, `ur`, `id`) on demand with SHA-256 checksum verification — keeping the binary lean.
-- **Personal Layer Compatibility**
-  Existing users keep their exact on-disk state (`tracks.json`, `perfil-musical.md`, `preferencias.json`, `dj.json`, `dj-pesos.json`, `musicas-aprovadas.json`, `musicas-excluidas.json`, `ordem-musicas.json`, `historico.jsonl`, `anexos.jsonl`, `agora.json`, `musicas/`) with zero migration friction.
+- **Personal Layer Compatibility & Optional Combo Integration**
+  Foco runs 100% standalone, storing your state locally in `~/.local/state/foco/` (`tracks.json`, `perfil-musical.md`, `preferencias.json`, `dj.json`, `dj-pesos.json`, `musicas-aprovadas.json`, `musicas-excluidas.json`, `ordem-musicas.json`, `historico.jsonl`, `anexos.jsonl`, `agora.json`, `musicas/`). When used alongside [Combo](https://github.com/LucasOl1337/Combo) on TV, both apps share the exact same Personal Layer seamlessly (preserving companion preference keys such as `dj_voz`/`dj_idioma` and optional cover art in `capas/`) with zero migration friction.
 
 ---
 
