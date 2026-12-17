@@ -8,6 +8,13 @@
 
 Foco keeps one focus sprint on disk while pairing it with a headless music player (`mpv` + `yt-dlp`) driven by a transparent **100-point musical preference model**. Closing the terminal never stops your timer, and your library, taste weights, and sprint history stay 100% local in your **Personal Layer**.
 
+### Launch Film (0:45 · 1080p)
+
+[![Watch the 45-second Foco launch film](docs/media/foco-launch-github.jpg)](https://foco.symbiose.si/media/foco-launch-45s.mp4)
+
+> **Real Foco v1.1.0 TUI in action** — 100-point Weight Engine, Taste Curator, Trials triage, live sprint + free AI DJ, and 100% local Personal Layer.  
+> [Watch on foco.symbiose.si](https://foco.symbiose.si/#launch-film) · [Download 1080p MP4 (v1.1.0 release)](https://github.com/LucasOl1337/foco/releases/download/v1.1.0/foco-launch-45s.mp4)
+
 ---
 
 ## Key Features
