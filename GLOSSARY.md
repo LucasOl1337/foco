@@ -18,7 +18,10 @@ The session-level curation and playback agent (`J` in the TUI, `foco dj` in the 
 All user-owned state stored exclusively on the user's device, completely separated from the distributed open-source binary: personal track catalog (`tracks.json`), musical profile (`perfil-musical.md`), weight overrides (`dj-pesos.json`), DJ state (`dj.json`), approvals (`musicas-aprovadas.json`), exclusions (`musicas-excluidas.json`), custom order (`ordem-musicas.json`), sprint history (`historico.jsonl`), sprint attachments (`anexos.jsonl`), live status signal (`agora.json`), preferences (`preferencias.json`), offline audio cache (`musicas/`), and installed language packs (`i18n/`).
 
 ## Official AI Gateway (*Gateway Oficial de IA*)
-The closed, author-operated multi-app HTTPS service (`https://ia.symbiose.si`) that powers Foco's free built-in AI DJ and Taste Curator without embedding any provider API key in the client binary. Prompts and strict JSON output schemas are enforced server-side with per-instance and global daily quotas. Advanced users may also self-host any OpenAI-compatible endpoint via environment variables (`FOCO_DJ_URL`, `FOCO_DJ_KEY`, `FOCO_DJ_MODEL`).
+The closed, author-operated multi-app HTTPS service (`https://ia.symbiose.si`) that powers Foco's free built-in AI DJ and Taste Curator without embedding any provider API key in the client binary. Prompts and strict JSON output schemas are enforced server-side with per-instance and global daily quotas. Users who bring their own AI model bypass it entirely.
+
+## Own AI Model (*IA Própria*)
+A model chosen by the user for the DJ, the Taste Curator or both (`foco ai`), served by any OpenAI-compatible provider such as 9Router, OpenRouter or Ollama. Stored in `~/.config/foco/ia.json` and shared with Combo. The `FOCO_DJ_*` and `FOCO_CURATOR_*` environment variables override it for one shell.
 
 ## Cross-Showcase (*Vitrine Cruzada*)
 A discreet, non-intrusive discovery entry point present in the Home/Player footer (`More free projects · About [V]`) and on the public landing page. Pressing `V` opens the "About & Projects" modal listing sibling free tools and portfolio links with `?ref=foco` attribution and zero background network calls.

@@ -471,10 +471,14 @@ impl App {
             }
             return;
         }
+        // How long it was heard tells a bad first impression from a close call.
+        let ouviu = (self.previa == Some(indice)).then_some(self.tocador.posicao);
         if acao == 'a' {
             match self.loja.aprovar_faixa(&faixa.nome) {
                 Err(_) => self.aviso_da_musica = "Could not approve track.".into(),
                 Ok(aprovadas) => {
+                    self.loja
+                        .registrar_decisao(&faixa.nome, "aprovada", true, ouviu);
                     // Adaptive weight recalibration (sum == 100, anti-overfitting bounds)
                     let novos = dj::recalibrar_pesos(&self.dj.pesos_base, &faixa, true);
                     let _ = dj::salvar_pesos_base(&self.loja.raiz, &novos);
@@ -494,6 +498,8 @@ impl App {
         match self.loja.excluir_faixa(&faixa.nome) {
             Err(_) => self.aviso_da_musica = "Could not exclude track.".into(),
             Ok(excluidas) => {
+                self.loja
+                    .registrar_decisao(&faixa.nome, "excluida", era_teste, ouviu);
                 if era_teste {
                     let novos = dj::recalibrar_pesos(&self.dj.pesos_base, &faixa, false);
                     let _ = dj::salvar_pesos_base(&self.loja.raiz, &novos);
@@ -915,14 +921,13 @@ impl App {
         self.curador_texto.clear();
         self.curador_cursor = 0;
         self.curador_rolagem = 0;
-        let existing: Vec<String> = self.faixas.iter().map(|f| f.nome.clone()).collect();
         self.curador.enviar(
             &texto,
             &self.i18n.lang,
             &self.dj.pesos_base,
             &self.aprovadas,
             &self.excluidas,
-            &existing,
+            &self.faixas,
         );
     }
 

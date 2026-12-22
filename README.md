@@ -22,11 +22,11 @@ Foco keeps one focus sprint on disk while pairing it with a headless music playe
 - **100-Point Weight Engine (9 Criteria · 6 Listening Modes)**
   Instead of opaque black-box recommendations, Foco models your taste explicitly across **9 criteria** summing to 100 points — *Emotion, Vocals, Structure, Dynamics, Identity, Beat, Timbre, Style, and Genre* — and **6 listening modes** (*Spatial Immersion, Electronic Focus, Groove Rock, Cinematic Contemplative, Anthem Drive, Vocal & Dark Pop*) with anti-overfitting bounds.
 - **Built-In Taste Curator (`C` / `foco curator`)**
-  Starts from an empty library with zero bundled tracks. The Taste Curator explains the Weight Engine, asks for 2–5 seed songs, artists, or moods, suggests candidates via the Official AI Gateway, resolves them locally with `yt-dlp`, and drops them into **Trials** (`T`). Approving (`A A`) or rejecting (`X X`) a trial automatically recalibrates your 9 weights in `dj-pesos.json`.
+  Starts from an empty library with zero bundled tracks. The Taste Curator explains the Weight Engine, asks for 2–5 seed songs, artists, or moods, suggests candidates via the Official AI Gateway, resolves them locally with `yt-dlp`, and drops them into **Trials** (`T`). Approving (`A A`) or rejecting (`X X`) a trial automatically recalibrates your 9 weights in `dj-pesos.json`. With your own model connected, the Curator also reads what you kept, what you refused and how long you listened, then explains which weights it moved and why.
 - **Manual Track Addition (`A` / `foco add`)**
   Add any YouTube/streaming URL supported by `yt-dlp` or any local audio file directly into your personal `tracks.json`.
 - **Free AI DJ Mode (`J` / `foco dj`)**
-  Ask for a vibe in natural language ("vocal energy to ship this feature", "calm instrumental for deep reading", "volume down", "skip"). The DJ builds ordered queues strictly from your active library using the Official Free AI Gateway (`https://ia.symbiose.si`, zero API key required) — or your own OpenAI-compatible endpoint via `FOCO_DJ_URL`. Offline or daily quota hit? Foco falls back seamlessly to the local deterministic Weight Engine.
+  Ask for a vibe in natural language ("vocal energy to ship this feature", "calm instrumental for deep reading", "volume down", "skip"). The DJ builds ordered queues strictly from your active library using the Official Free AI Gateway (`https://ia.symbiose.si`, zero API key required) — or [your own model](#bring-your-own-ai-model-optional), including 9Router. Offline or daily quota hit? Foco falls back seamlessly to the local deterministic Weight Engine.
 - **Zero Tracking, By Design**
   The `foco` binary makes **zero** background network requests on startup, during sprints, or on exit. Network access happens only when you explicitly invoke the DJ, Taste Curator, `yt-dlp`, or `foco lang install`.
 - **On-Demand i18n Language Packs**
@@ -118,15 +118,24 @@ foco lang status        # Show active language and pack directory
 
 ---
 
-## Self-Hosting AI (Optional)
+## Bring Your Own AI Model (Optional)
 
-Out of the box, Foco uses the free **Official AI Gateway** (`https://ia.symbiose.si`, zero API key required, daily quota with local Weight Engine fallback). To use your own OpenAI-compatible endpoint instead:
+Out of the box, Foco uses the free **Official AI Gateway** (`https://ia.symbiose.si`, zero API key required, daily quota with local Weight Engine fallback). To think with your own model instead, connect any OpenAI-compatible provider. The DJ and the Taste Curator can use different models.
 
 ```bash
-export FOCO_DJ_URL="https://your-endpoint.example/v1"
-export FOCO_DJ_KEY="your-api-key"
-export FOCO_DJ_MODEL="your-model-id"
+foco ai use 9router --model "cc/claude-opus-5-6(medium)"          # both roles, local 9Router
+foco ai use 9router --url https://my-router.example/v1 \
+  --url http://localhost:20128/v1 --model MODEL                   # the second URL takes over if the first is down
+foco ai use openrouter --model MODEL --for curator                # only the Curator
+foco ai test                                                      # one real call per role
+foco ai off                                                       # back to the free gateway
 ```
+
+Presets: `9router`, `openrouter`, `openai`, `anthropic`, `gemini`, `ollama`, `lmstudio`. Any other name works with `--url`. Inside the DJ or Curator panel, `/model` shows and switches the model and `/models` lists what the provider offers.
+
+The choice lives in `~/.config/foco/ia.json`, which Combo also reads. Keys come from the provider's usual environment variable, `--key-env NAME`, `--key-command "CMD"` or `--key-stdin` (saved in a separate file only you can read). With your own model, prompts go straight to your provider and never to the Official AI Gateway. If it fails, the DJ says why and builds the queue with the local Weight Engine.
+
+For a single shell, `FOCO_DJ_URL`, `FOCO_DJ_KEY` and `FOCO_DJ_MODEL` still win over the file. `FOCO_CURATOR_*` does the same for the Curator only.
 
 ---
 

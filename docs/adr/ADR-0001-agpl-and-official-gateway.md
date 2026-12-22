@@ -17,7 +17,7 @@ We need a licensing and operating model that:
 
 1. License the public Foco application, Weight Engine, TUI/CLI, and documentation under **GNU AGPL-3.0-only** (`Copyright (C) 2026 Lucas Oliveira`).
 2. Operate the **Official AI Gateway** (`https://ia.symbiose.si`) as a separate, closed service maintained by the author.
-3. Keep the client binary 100% open and self-hostable: users can run Foco completely offline with the local deterministic Weight Engine, or point it to their own OpenAI-compatible endpoint via `FOCO_DJ_URL` / `FOCO_DJ_KEY` / `FOCO_DJ_MODEL`.
+3. Keep the client binary 100% open and self-hostable: users can run Foco completely offline with the local deterministic Weight Engine, or point it to their own OpenAI-compatible endpoint via `foco ai use` (or `FOCO_DJ_URL` / `FOCO_DJ_KEY` / `FOCO_DJ_MODEL` for one shell).
 
 ## Trade-offs & Consequences
 
