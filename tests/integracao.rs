@@ -36,6 +36,10 @@ fn run_foco(root: &Path, args: &[&str], extra_env: &[(&str, &str)]) -> Output {
         .env_remove("FOCO_LANG")
         .env_remove("FOCO_DJ_URL")
         .env_remove("FOCO_DJ_KEY")
+        .env_remove("FOCO_DJ_MODEL")
+        .env_remove("FOCO_CURATOR_URL")
+        .env_remove("FOCO_CURATOR_KEY")
+        .env_remove("FOCO_CURATOR_MODEL")
         .env_remove("FOCO_SUPPORT_URL");
     for (k, v) in extra_env {
         cmd.env(k, v);
@@ -212,6 +216,59 @@ fn i18n_cli_install_verifies_sha256_and_rejects_tampered_pack() {
     assert!(!root.join("state/i18n/es.json").exists());
 
     server.join().unwrap();
+}
+
+#[test]
+fn own_ai_model_is_saved_shown_switched_and_removed_without_leaking_the_key() {
+    let root = temp_dir("own-ai");
+    let texto = |saida: &Output| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&saida.stdout),
+            String::from_utf8_lossy(&saida.stderr)
+        )
+    };
+    let usar = run_foco(
+        &root,
+        &[
+            "ai",
+            "use",
+            "9router",
+            "--url",
+            "http://127.0.0.1:9/v1",
+            "--key-env",
+            "MY_ROUTER_KEY",
+            "--model",
+            "cc/claude-opus-5-6(medium)",
+        ],
+        &[("MY_ROUTER_KEY", "top-secret-value")],
+    );
+    assert!(usar.status.success(), "{}", texto(&usar));
+    let arquivo = root.join("config/ia.json");
+    let gravado = std::fs::read_to_string(&arquivo).unwrap();
+    assert!(gravado.contains("MY_ROUTER_KEY") && !gravado.contains("top-secret-value"));
+
+    let trocar = run_foco(&root, &["ai", "model", "other-model", "--for", "dj"], &[]);
+    assert!(trocar.status.success(), "{}", texto(&trocar));
+    let estado = texto(&run_foco(&root, &["ai"], &[]));
+    assert!(
+        estado.contains("other-model") && estado.contains("claude-opus-5-6(medium)"),
+        "{estado}"
+    );
+
+    // Nothing listens there: the test must fail loudly and never print the key.
+    let teste = run_foco(
+        &root,
+        &["ai", "test"],
+        &[("MY_ROUTER_KEY", "top-secret-value")],
+    );
+    assert!(!teste.status.success());
+    assert!(!texto(&teste).contains("top-secret-value"));
+
+    assert!(run_foco(&root, &["ai", "off"], &[]).status.success());
+    let dados: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    assert!(dados.get("dj").is_none() && dados.get("curator").is_none());
 }
 
 #[test]

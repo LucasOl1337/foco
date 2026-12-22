@@ -39,10 +39,7 @@ fn parse_minutos_str(valor: &str) -> Option<i64> {
     }
     let first: i64 = s[..i].parse().ok()?;
     let rest = s[i..].trim_start();
-    if rest.is_empty()
-        || rest.eq_ignore_ascii_case("m")
-        || rest.eq_ignore_ascii_case("min")
-    {
+    if rest.is_empty() || rest.eq_ignore_ascii_case("m") || rest.eq_ignore_ascii_case("min") {
         return Some(first);
     }
     let after_h = rest.strip_prefix('h').or_else(|| rest.strip_prefix('H'))?;
@@ -61,10 +58,7 @@ fn parse_minutos_str(valor: &str) -> Option<i64> {
     }
     let extra: i64 = after_h[..j].parse().ok()?;
     let tail = after_h[j..].trim_start();
-    if tail.is_empty()
-        || tail.eq_ignore_ascii_case("m")
-        || tail.eq_ignore_ascii_case("min")
-    {
+    if tail.is_empty() || tail.eq_ignore_ascii_case("m") || tail.eq_ignore_ascii_case("min") {
         base_mins.checked_add(extra)
     } else {
         None
@@ -897,6 +891,31 @@ impl Loja {
             base::gravar_json(&self.aprovadas_caminho(), &json!(ordenadas(&nomes)))?;
         }
         Ok(nomes)
+    }
+
+    pub fn decisoes_caminho(&self) -> PathBuf {
+        self.raiz.join("decisoes-musicas.jsonl")
+    }
+
+    /// Logs each approval or exclusion with its time and the seconds heard, so the Taste
+    /// Curator can learn what drives the choice. Stays on this machine and only reaches a
+    /// model the user configured.
+    pub fn registrar_decisao(&self, nome: &str, decisao: &str, teste: bool, ouviu_s: Option<f64>) {
+        let mut linha = Mapa::new();
+        linha.insert("em".into(), json!(iso(agora())));
+        linha.insert("nome".into(), json!(nome));
+        linha.insert("decisao".into(), json!(decisao));
+        linha.insert("teste".into(), json!(teste));
+        if let Some(s) = ouviu_s {
+            linha.insert("ouviu_s".into(), json!(arredondar(s.max(0.0))));
+        }
+        let _ = std::fs::create_dir_all(&self.raiz).and_then(|_| {
+            OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(self.decisoes_caminho())?
+                .write_all((base::json_linha(&Value::Object(linha)) + "\n").as_bytes())
+        });
     }
 
     pub fn anexar(&self, sid: &str, campos: Mapa) -> std::io::Result<()> {

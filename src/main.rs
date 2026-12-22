@@ -11,6 +11,7 @@ mod curador;
 mod dados;
 mod dj;
 mod i18n;
+mod ia;
 mod instalar;
 mod musica;
 mod plataforma;
@@ -44,6 +45,9 @@ const AJUDA: &str = "foco — focus sprints, adaptive Weight Engine, Taste Curat
                                 add a URL (YouTube/yt-dlp) or local audio file to your library
   foco curator                  open Taste Curator onboarding & discovery (alias: curador)
   foco dj                       open TUI with AI DJ side drawer
+  foco ai [use|model|models|test|off]
+                                bring your own AI model to the DJ and the curator:
+                                9Router, OpenRouter, Ollama, OpenAI... (alias: ia)
   foco trials                   open Trials queue to preview & approve tracks (alias: testes)
   foco player                   open standalone music player without starting a sprint
   foco download TRACK|URL...    download audio for instant offline playback (alias: baixar)
@@ -295,6 +299,10 @@ fn comando(args: &[String]) -> Option<i32> {
     };
     match nome {
         "add" | "adicionar" => Some(cli_add(&args[1..], &loja)),
+        "ai" | "ia" => Some(ia::linha_de_comando(
+            &args[1..],
+            &i18n::I18n::detect_lang(&loja),
+        )),
         "lang" | "idioma" => Some(i18n::cli_lang(&args[1..], &loja)),
         "history" | "historico" | "--historico" => {
             let limite = args
@@ -519,7 +527,13 @@ mod hardening_tests {
 
     use crate::{app, base, dj, musica::Faixa, progresso, projetos, sessoes, tela};
 
-    fn make_faixa(nome: &str, categoria: &str, estilo: Option<&str>, duracao: f64, teste: bool) -> Faixa {
+    fn make_faixa(
+        nome: &str,
+        categoria: &str,
+        estilo: Option<&str>,
+        duracao: f64,
+        teste: bool,
+    ) -> Faixa {
         Faixa {
             nome: nome.to_string(),
             categoria: categoria.to_string(),
@@ -536,7 +550,11 @@ mod hardening_tests {
     fn base_local_handles_non_finite_and_extreme_epochs_without_panic() {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e20, -1e20] {
             let dt = base::local(bad);
-            assert_eq!(dt.timestamp(), 0, "expected Unix epoch fallback for {bad:?}");
+            assert_eq!(
+                dt.timestamp(),
+                0,
+                "expected Unix epoch fallback for {bad:?}"
+            );
         }
         let valid = base::local(1_700_000_000.5);
         assert_eq!(valid.timestamp(), 1_700_000_000);
@@ -716,7 +734,14 @@ mod hardening_tests {
         assert_eq!(l3.matches('音').count(), 1);
 
         // Link cell overwritten with plain text must drop the old hyperlink.
-        q.link(4, 1, "click", "https://foco.symbiose.si/?ref=foco", style, None);
+        q.link(
+            4,
+            1,
+            "click",
+            "https://foco.symbiose.si/?ref=foco",
+            style,
+            None,
+        );
         assert_eq!(q.links(), vec!["https://foco.symbiose.si/?ref=foco"]);
         q.texto(4, 1, "plain", style, None);
         assert!(q.links().is_empty());
@@ -752,7 +777,10 @@ mod hardening_tests {
             .flat_map(|(_, est)| est.iter().flat_map(|(_, ids)| ids.iter().copied()))
             .collect();
         assert!(!all_indices.contains(&1), "excluded track must be omitted");
-        assert!(!all_indices.contains(&4), "unapproved trial must be omitted");
+        assert!(
+            !all_indices.contains(&4),
+            "unapproved trial must be omitted"
+        );
         assert!(all_indices.contains(&5), "approved trial must be included");
 
         assert!(app::quebrar("", 10, None, "…").is_empty());
@@ -1023,10 +1051,8 @@ mod hardening_tests {
                 if !in_test {
                     if let Some(kind) = has_forbidden_call(&code) {
                         let rel = path.strip_prefix(&manifest_dir).unwrap_or(&path);
-                        violations.push(format!(
-                            "{}:{lineno} uses {kind}: {trimmed}",
-                            rel.display()
-                        ));
+                        violations
+                            .push(format!("{}:{lineno} uses {kind}: {trimmed}", rel.display()));
                     }
                 }
 

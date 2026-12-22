@@ -5,6 +5,7 @@ use super::{estado_da_previa, fatia, quebrar, relogio_em_texto, support_url, VIT
 use super::{Acao, App, Fase, Linha, Visao, INICIAR, MOTIVO, MUSICA, RESULTADOS, TEMPO, TESTES};
 use crate::base;
 use crate::dj;
+use crate::ia;
 use crate::musica::Estado;
 use crate::progresso;
 use crate::sessoes;
@@ -246,8 +247,9 @@ impl App {
 
         // Live 9-criterion weights bar (sums to 100)
         let weights_line = format!(
-            "Weights (100): {}  ·  Trials: {}",
-            dj::pesos_em_resumo(&self.dj.pesos_base, 5),
+            "{}  ·  Weights (100): {}  ·  Trials: {}",
+            ia::em_uso(ia::CURADOR, "Foco AI"),
+            dj::pesos_em_resumo(&self.dj.pesos_base, 3),
             self.testes.len()
         );
         q.texto(topo + 2, ix, &weights_line, p(MUTED), Some(iw));
@@ -1359,7 +1361,7 @@ impl App {
         );
 
         let clima = if self.dj.clima.is_empty() {
-            self.dj.modelo.rsplit('/').next().unwrap_or("").to_string()
+            ia::em_uso(ia::DJ, "Foco AI")
         } else {
             self.dj.clima.clone()
         };
